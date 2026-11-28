@@ -7,6 +7,12 @@ module TreeSitter
       Eq
       Match
       AnyOf
+      # The node's type is the value (Helix).
+      Kind
+      # Both nodes start on the same row (Helix).
+      SameLine
+      # The node starts and ends on the same row (Helix).
+      OneLine
     end
 
     # Predicate name → {test, negated, Lua pattern}. Directives and unknown names are absent, so they are skipped.
@@ -21,6 +27,12 @@ module TreeSitter
       "not-lua-match?" => {Test::Match, true, true},
       "any-of?"        => {Test::AnyOf, false, false},
       "not-any-of?"    => {Test::AnyOf, true, false},
+      "kind-eq?"       => {Test::Kind, false, false},
+      "not-kind-eq?"   => {Test::Kind, true, false},
+      "same-line?"     => {Test::SameLine, false, false},
+      "not-same-line?" => {Test::SameLine, true, false},
+      "one-line?"      => {Test::OneLine, false, false},
+      "not-one-line?"  => {Test::OneLine, true, false},
     }
 
     # Lua class letter → regular expression range; the uppercase letter negates it.
@@ -115,27 +127,35 @@ module TreeSitter
 
     # A capture absent from the match passes.
     def satisfied?(captures : Slice(LibTreeSitter::QueryCapture), tree : Tree, source : Source) : Bool
-      text = text_of(@capture, captures, tree, source) || return true
+      node = node_of(@capture, captures, tree) || return true
+      other = @other.try { |id| node_of(id, captures, tree) || return true }
       result = case @test
                in .eq?
-                 expected = (other = @other) ? text_of(other, captures, tree, source) : @values.first?
-                 return true unless expected
-                 text == expected
+                 expected = other ? text_of(other, source) : @values.first? || return true
+                 text_of(node, source) == expected
                in .match?
-                 @regex.try(&.matches?(text)) || false
+                 @regex.try(&.matches?(text_of(node, source))) || false
                in .any_of?
-                 @values.includes?(text)
+                 @values.includes?(text_of(node, source))
+               in .kind?
+                 node.type == (@values.first? || return true)
+               in .same_line?
+                 node.start_point.row == (other || return true).start_point.row
+               in .one_line?
+                 node.start_point.row == node.end_point.row
                end
       @negated ? !result : result
     end
 
-    private def text_of(capture : Int32, captures : Slice(LibTreeSitter::QueryCapture), tree : Tree, source : Source) : String?
+    private def node_of(capture : Int32, captures : Slice(LibTreeSitter::QueryCapture), tree : Tree) : Node?
       captures.each do |entry|
-        next unless entry.index == capture
-        node = Node.new(entry.node, tree)
-        return source.text(node.start_byte, node.end_byte)
+        return Node.new(entry.node, tree) if entry.index == capture
       end
       nil
+    end
+
+    private def text_of(node : Node, source : Source) : String
+      source.text(node.start_byte, node.end_byte)
     end
 
     private def self.build(query : Void*, group : Array(LibTreeSitter::QueryPredicateStep)) : Predicate?

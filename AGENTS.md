@@ -45,7 +45,9 @@ require "treesitter/fixture"  # specs only: bundled json and tree grammars
   progress; `#exceeded_match_limit?` reports the last run only, so read it
   right after the run.
 - Predicates supported: `eq?`, `match?`/`vim-match?` (PCRE), `lua-match?`,
-  `any-of?` and their `not-` forms. A capture missing from the match passes.
+  `any-of?`, Helix's `kind-eq?` (node type), `same-line?` (start rows) and
+  `one-line?`, and their `not-` forms. A capture missing from the match
+  passes.
   Directives (`#set!`, `#make-range!`), unknown predicates and a `#match?`
   whose expression does not compile are skipped, as if absent.
   `Query#properties(pattern)` holds the `#set!` key → value (`""` without a

@@ -311,6 +311,25 @@ describe TreeSitter::Query do
     found["tagged"].size.should eq(4)
   end
 
+  it "applies the Helix node predicates" do
+    text = %({"a": [1,\n2], "b": [3, 4]})
+    root = TreeSitter::Parser.new(JSON_GRAMMAR).parse(text).root
+    query = TreeSitter::Query.new(JSON_GRAMMAR, <<-SCM)
+      ((pair value: (_) @kind) (#kind-eq? @kind "array"))
+      ((pair value: (_) @other) (#not-kind-eq? @other "array"))
+      ((array . (_) @first (_) @last .) @one (#one-line? @one))
+      ((array . (_) @apart (_) @end .) (#not-same-line? @apart @end))
+      SCM
+    found = Hash(String, Array(String)).new { |hash, key| hash[key] = [] of String }
+    query.each_capture(root, text) do |capture|
+      found[capture.name] << text.byte_slice(capture.node.start_byte, capture.node.end_byte - capture.node.start_byte)
+    end
+    found["kind"].should eq(["[1,\n2]", "[3, 4]"])
+    found["other"]?.should be_nil
+    found["one"].should eq(["[3, 4]"])
+    found["apart"].should eq(["1"])
+  end
+
   it "compares two captures with eq" do
     text = %({"a": "a", "b": "c"})
     root = TreeSitter::Parser.new(JSON_GRAMMAR).parse(text).root

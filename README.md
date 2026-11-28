@@ -128,6 +128,14 @@ A query the grammar rejects raises `QueryError`, which carries its `kind` (`Synt
 | `#lua-match? @a "%u%w*"`               | Matches the Lua pattern, translated to a regular expression |
 | `#any-of? @a "x" "y"`                  | Is one of the strings                                       |
 
+Helix's node predicates test the captured nodes instead of their text:
+
+| Predicate               | Passes when                                   |
+|-------------------------|-----------------------------------------------|
+| `#kind-eq? @a "type"`   | The node's type is the string                 |
+| `#same-line? @a @b`     | Both nodes start on the same row              |
+| `#one-line? @a`         | The node starts and ends on the same row      |
+
 Each predicate has a `not-` form (`#not-eq?`, …). A capture missing from the match passes. Directives (`#set!`, `#make-range!`), unknown predicates and a `#match?` whose expression does not compile are skipped, so the match is reported as if they were absent.
 
 `query.properties(pattern)` holds the `#set!` directives of a pattern as key → value (`""` when a key is set without
