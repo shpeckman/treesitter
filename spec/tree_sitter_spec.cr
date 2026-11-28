@@ -81,6 +81,19 @@ describe TreeSitter::Parser do
     array.named_child(1).not_nil!.start_point.should eq(TreeSitter::Point.new(1, 1))
   end
 
+  it "passes the point of each read to the reader" do
+    lines = ["[1,\n", " 2]\n"]
+    points = [] of TreeSitter::Point
+    tree = TreeSitter::Parser.new(JSON_GRAMMAR).parse do |_byte, point|
+      points << point
+      next Bytes.empty unless point.row < lines.size
+      lines[point.row].to_slice[point.column..]
+    end
+    points.first.should eq(TreeSitter::Point.new(0, 0))
+    points.should contain(TreeSitter::Point.new(1, 0))
+    tree.root.named_child(0).not_nil!.named_child(1).not_nil!.start_point.should eq(TreeSitter::Point.new(1, 1))
+  end
+
   it "reparses incrementally after an edit" do
     parser = TreeSitter::Parser.new(JSON_GRAMMAR)
     tree = parser.parse("[1, 2]")
@@ -161,6 +174,28 @@ describe TreeSitter::Parser do
     root.descendant(3, 3).not_nil!.type.should eq(",")
   end
 
+  it "finds the smallest node spanning a point range" do
+    root = TreeSitter::Parser.new(JSON_GRAMMAR).parse("[10,\n 20]").root
+    root.named_descendant(TreeSitter::Point.new(1, 2), TreeSitter::Point.new(1, 2)).not_nil!.range.should eq(6...8)
+    root.descendant(TreeSitter::Point.new(0, 3), TreeSitter::Point.new(0, 3)).not_nil!.type.should eq(",")
+  end
+
+  it "names the field of each child" do
+    pair = TreeSitter::Parser.new(JSON_GRAMMAR).parse(%({"a": 1})).root.named_child(0).not_nil!.named_child(0).not_nil!
+    pair.type.should eq("pair")
+    (0...pair.child_count).map { |index| pair.field_name_for_child(index) }.should eq(["key", nil, "value"])
+    pair.field_name_for_child(-1).should be_nil
+    pair.field_name_for_child(pair.child_count).should be_nil
+  end
+
+  it "finds the first named child containing or after a byte" do
+    array = TreeSitter::Parser.new(JSON_GRAMMAR).parse("[10, 20]").root.named_child(0).not_nil!
+    array.first_named_child_for_byte(0).not_nil!.range.should eq(1...3)
+    array.first_named_child_for_byte(3).not_nil!.range.should eq(5...7)
+    array.first_named_child_for_byte(6).not_nil!.range.should eq(5...7)
+    array.first_named_child_for_byte(7).should be_nil
+  end
+
   it "walks children and descendants in document order" do
     root  = TreeSitter::Parser.new(JSON_GRAMMAR).parse(%({"a": [1, 2], "b": null})).root
     array = root.named_descendant(7, 8).not_nil!.parent.not_nil!
@@ -223,6 +258,34 @@ describe TreeSitter::Query do
     found = [] of Int32
     query.each_capture(root, text, 3...6) { |capture| found << capture.node.start_byte }
     found.should eq([4])
+  end
+
+  it "limits captures to a point range" do
+    text = "[1,\n 2,\n 3]"
+    root = TreeSitter::Parser.new(JSON_GRAMMAR).parse(text).root
+    query = TreeSitter::Query.new(JSON_GRAMMAR, "(number) @number")
+    found = [] of Int32
+    query.each_capture(root, text, TreeSitter::Point.new(1, 0)...TreeSitter::Point.new(2, 0)) { |capture| found << capture.node.start_byte }
+    found.should eq([5])
+    found.clear
+    query.each_capture(root, text, TreeSitter::Point.new(0, 2)..TreeSitter::Point.new(1, 1)) { |capture| found << capture.node.start_byte }
+    found.should eq([5])
+  end
+
+  it "reports runs that reached the match limit" do
+    text = "[#{(1..50).join(", ")}]"
+    root = TreeSitter::Parser.new(JSON_GRAMMAR).parse(text).root
+    query = TreeSitter::Query.new(JSON_GRAMMAR, "(array (number) @a (number)* @rest (number) @b)")
+    query.match_limit.should be_nil
+    query.each_match(root, text) { }
+    query.exceeded_match_limit?.should be_false
+    query.match_limit = 1
+    query.each_match(root, text) { }
+    query.exceeded_match_limit?.should be_true
+    query.match_limit = nil
+    query.each_match(root, text) { }
+    query.exceeded_match_limit?.should be_false
+    expect_raises(ArgumentError, "match limit must be at least 1") { query.match_limit = 0 }
   end
 
   it "applies eq, match, any-of and their negations" do

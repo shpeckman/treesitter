@@ -179,6 +179,29 @@ module TreeSitter
       wrap(LibTreeSitter.ts_node_named_descendant_for_byte_range(@raw, from.to_u32, to.to_u32))
     end
 
+    # The smallest node within this one that spans the points *from*...*to*.
+    def descendant(from : Point, to : Point) : Node?
+      wrap(LibTreeSitter.ts_node_descendant_for_point_range(@raw, from.to_lib, to.to_lib))
+    end
+
+    # The smallest named node within this one that spans the points *from*...*to*.
+    def named_descendant(from : Point, to : Point) : Node?
+      wrap(LibTreeSitter.ts_node_named_descendant_for_point_range(@raw, from.to_lib, to.to_lib))
+    end
+
+    # The grammar field holding the child at *index* (`"key"`), anonymous children included; `nil` when that child
+    # is in no field or there is no child at *index*.
+    def field_name_for_child(index : Int32) : String?
+      return nil unless 0 <= index < child_count
+      name = LibTreeSitter.ts_node_field_name_for_child(@raw, index.to_u32)
+      name.null? ? nil : String.new(name)
+    end
+
+    # The first named child that contains *byte* or starts after it.
+    def first_named_child_for_byte(byte : Int32) : Node?
+      wrap(LibTreeSitter.ts_node_first_named_child_for_byte(@raw, byte.to_u32))
+    end
+
     # Whether *other* is the same node.
     def ==(other : Node) : Bool
       LibTreeSitter.ts_node_eq(@raw, other.to_unsafe)

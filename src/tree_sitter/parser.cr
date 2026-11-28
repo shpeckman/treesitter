@@ -24,16 +24,21 @@ module TreeSitter
       tree(LibTreeSitter.ts_parser_parse_string(@pointer, old(old_tree), text, text.bytesize.to_u32))
     end
 
-    # Parses text read in chunks: the block gets a byte offset and returns the bytes from there (any length, an empty
-    # slice at the end). Each chunk must stay unchanged until the next call; the parser keeps the last one alive.
-    def parse(old_tree : Tree? = nil, &read : Int32 -> Bytes) : Tree
+    # Parses text read in chunks: the block gets a byte offset and its `Point` and returns the bytes from there (any
+    # length, an empty slice at the end). Each chunk must stay unchanged until the next call; the parser keeps the
+    # last one alive.
+    #
+    # ```
+    # tree = parser.parse { |_byte, point| point.row < lines.size ? lines[point.row].to_slice[point.column..] : Bytes.empty }
+    # ```
+    def parse(old_tree : Tree? = nil, &read : Int32, Point -> Bytes) : Tree
       reader = Reader.new(read)
       tree(LibTreeSitter.ts_parser_parse(@pointer, old(old_tree), input(reader)))
     end
 
     # Parses like `parse(old_tree, &read)`, asking *cancel* with the byte reached as it goes; returns `nil` when
     # *cancel* returned `true`, and the next parse starts over.
-    def parse(old_tree : Tree?, *, cancel : Int32 -> Bool, &read : Int32 -> Bytes) : Tree?
+    def parse(old_tree : Tree?, *, cancel : Int32 -> Bool, &read : Int32, Point -> Bytes) : Tree?
       reader = Reader.new(read)
       options = LibTreeSitter::ParseOptions.new(payload: Box.box(cancel),
         progress_callback: ->(state : LibTreeSitter::ParseState*) {
@@ -50,7 +55,7 @@ module TreeSitter
     def parse(text : String, old_tree : Tree? = nil, *, timeout : Time::Span) : Tree?
       started = Time.instant
       bytes   = text.to_slice
-      parse(old_tree, cancel: ->(_byte : Int32) { Time.instant - started > timeout }) do |byte|
+      parse(old_tree, cancel: ->(_byte : Int32) { Time.instant - started > timeout }) do |byte, _point|
         byte < bytes.size ? bytes[byte..] : Bytes.empty
       end
     end
@@ -82,8 +87,8 @@ module TreeSitter
     private def input(reader : Reader) : LibTreeSitter::Input
       LibTreeSitter::Input.new(payload: Box.box(reader), encoding: LibTreeSitter::InputEncoding::UTF8,
         decode: Pointer(Void).null,
-        read: ->(payload : Void*, byte : UInt32, _point : LibTreeSitter::Point, size : UInt32*) {
-          chunk = Box(Reader).unbox(payload).call(byte.to_i)
+        read: ->(payload : Void*, byte : UInt32, point : LibTreeSitter::Point, size : UInt32*) {
+          chunk = Box(Reader).unbox(payload).call(byte.to_i, Point.of(point))
           size.value = chunk.size.to_u32
           chunk.to_unsafe
         })
@@ -98,11 +103,11 @@ module TreeSitter
     private class Reader
       @held = Bytes.empty
 
-      def initialize(@read : Int32 -> Bytes)
+      def initialize(@read : Int32, Point -> Bytes)
       end
 
-      def call(byte : Int32) : Bytes
-        @held = @read.call(byte)
+      def call(byte : Int32, point : Point) : Bytes
+        @held = @read.call(byte, point)
       end
     end
   end

@@ -51,8 +51,8 @@ json = TreeSitter::Language.load("json")
 | Call                                                                 | Parses                                                                                                                                                                |
 |----------------------------------------------------------------------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------|
 | `parse(text, old_tree = nil)`                                        | A string                                                                                                                                                              |
-| `parse(old_tree = nil) { \|byte\| bytes }`                           | Text read in chunks: the block gets a byte offset and returns the bytes from there, of any length, and an empty slice at the end                                      |
-| `parse(old_tree, cancel: ->(byte : Int32) { … }) { \|byte\| bytes }` | Chunks as above, asking `cancel` with the byte reached as it goes; returns `nil` once it answers `true` (a time budget, a newer edit), and the next parse starts over |
+| `parse(old_tree = nil) { \|byte, point\| bytes }`                    | Text read in chunks: the block gets a byte offset and its `Point` and returns the bytes from there, of any length, and an empty slice at the end. Text kept as lines can answer by `point.row` and `point.column` |
+| `parse(old_tree, cancel: ->(byte : Int32) { … }) { \|byte, point\| bytes }` | Chunks as above, asking `cancel` with the byte reached as it goes; returns `nil` once it answers `true` (a time budget, a newer edit), and the next parse starts over |
 | `parse(text, old_tree = nil, timeout: 50.milliseconds)`              | A string within a time budget; returns `nil` once it runs out, so a grammar whose error recovery explodes on some input cannot take unbounded time or memory          |
 
 A chunk must stay unchanged until the next call; the parser keeps the last one alive. Raises `Error` when the parse does not finish.
@@ -90,9 +90,9 @@ Offsets are bytes into UTF-8 text. A `Point` is a zero-based row and a byte colu
 | Identity | `type`, `named?`, `extra?`, `==`                                                                                                                                              |
 | Position | `start_byte`, `end_byte`, `range`, `start_point`, `end_point`                                                                                                                 |
 | Errors   | `error?` (an `ERROR` node), `missing?` (inserted by recovery, zero width), `has_error?` (either one inside), `error_bytes` (bytes in `ERROR` nodes plus one per missing node) |
-| Tree     | `parent`, `child(i)`, `child_count`, `named_child(i)`, `named_child_count`, `field(name)`                                                                                     |
+| Tree     | `parent`, `child(i)`, `child_count`, `named_child(i)`, `named_child_count`, `field(name)`, `field_name_for_child(i)` (`nil` outside a field), `first_named_child_for_byte(byte)` (the first named child containing *byte* or after it) |
 | Siblings | `next_sibling`, `previous_sibling`, `next_named_sibling`, `previous_named_sibling`                                                                                            |
-| Search   | `descendant(from, to)`, `named_descendant(from, to)`: the smallest node spanning a byte range                                                                                 |
+| Search   | `descendant(from, to)`, `named_descendant(from, to)`: the smallest node spanning a byte range, or a `Point` range when given two points                                     |
 | Walk     | `each_child`, `each_named_child`, `each_descendant`: the node and everything below it, each before its children                                                               |
 
 ### Queries
@@ -115,7 +115,7 @@ query.each_match(root, text, 0...40) do |match|
 end
 ```
 
-`each_capture` yields captures in text order, which is what highlighting needs. `each_match` yields whole matches. Both take an optional byte range. The text for predicates comes from a `TreeSitter::Source` (`text(from, to)`); passing a `String` wraps it in a `StringSource`. Text held elsewhere, such as a line buffer, includes `Source` so a query never builds the whole document.
+`each_capture` yields captures in text order, which is what highlighting needs. `each_match` yields whole matches. Both take an optional range of bytes or of `Point`s (`Point.new(4, 0)...Point.new(9, 0)` for rows 4 to 8). `match_limit = n` caps the matches a run keeps in progress (`nil`, the default, uses the library's limit; below 1 raises `ArgumentError`); after a run, `exceeded_match_limit?` tells whether it dropped matches, so a highlighter can bound pathological queries. The text for predicates comes from a `TreeSitter::Source` (`text(from, to)`); passing a `String` wraps it in a `StringSource`. Text held elsewhere, such as a line buffer, includes `Source` so a query never builds the whole document.
 
 A query the grammar rejects raises `QueryError`, which carries its `kind` (`Syntax`, `NodeType`, `Field`, `Capture`, `Structure`, `Language`) and byte `offset`.
 

@@ -1,0 +1,72 @@
+# treesitter
+
+Crystal bindings to libtree-sitter (namespace `TreeSitter`): grammars loaded
+from shared libraries at run time, incremental parsing, syntax nodes and
+queries with the common predicates. Crystal >= 1.21, libtree-sitter >= 0.25
+found through `pkg-config`. No query-file discovery: callers load `.scm` text
+themselves. The full API is in `README.md`.
+
+## Install and require
+
+```yaml
+dependencies:
+  treesitter:
+    github: shpeckman/treesitter
+```
+
+```crystal
+require "treesitter"          # bindings
+require "treesitter/fixture"  # specs only: bundled json and tree grammars
+```
+
+## Gotchas
+
+- Offsets are UTF-8 byte offsets. A `Point` is a zero-based row and a byte
+  column, not a character column.
+- `Language.load(name)` searches `Language.directories` for
+  `libtree-sitter-<name>.so` and `<name>.so`; dashes in *name* become
+  underscores in the entry symbol. ABI must be 13 to 15.
+- `Tree#edit` must describe a change that already happened to the text,
+  with bytes and points, before the tree goes back to `Parser#parse` as the
+  old tree. Nodes of a tree go stale when it is edited.
+- The chunked reader gets `(byte, point)`; a block with only `|byte|` works
+  too. Each returned chunk must stay unchanged until the next call; an empty
+  slice ends the text.
+- `parse(old, cancel:)` and `parse(text, timeout:)` return `nil` when
+  stopped; the next parse starts over.
+- `Parser#included_regions=` stays in effect for every following parse
+  until set to `[]`.
+- `Tree#changed_regions(old)` omits text edited without a change in
+  structure: also refresh the edited lines.
+- `Query#each_capture` yields captures in text order; `#each_match` whole
+  matches. A range limits a run: `Range(Int32, Int32)` for bytes or
+  `Range(Point, Point)` for points, exclusive or inclusive.
+- `Query#match_limit=` (`nil` for the library's limit) caps matches in
+  progress; `#exceeded_match_limit?` reports the last run only, so read it
+  right after the run.
+- Predicates supported: `eq?`, `match?`/`vim-match?` (PCRE), `lua-match?`,
+  `any-of?` and their `not-` forms. A capture missing from the match passes.
+  Directives (`#set!`, `#make-range!`), unknown predicates and a `#match?`
+  whose expression does not compile are skipped, as if absent.
+  `Query#properties(pattern)` holds the `#set!` key → value (`""` without a
+  value).
+- `TreeSitter::Source` (`text(from, to)` by bytes) feeds predicate text;
+  include it in a line buffer to avoid building the whole document. A
+  `String` argument is wrapped in `StringSource`.
+- `Parser` is not thread-safe; use one per fiber that parses.
+  `Tree#copy` is cheap and independent.
+
+## Extension points (`:nodoc:` but reachable)
+
+- `to_unsafe` on `Parser`, `Tree`, `Node`, `Query` returns the C handle for
+  calling `LibTreeSitter` functions directly. `LibTreeSitter` binds only the
+  functions this shard uses.
+- `Query#predicates(pattern)` returns the parsed predicates of a pattern.
+
+## Errors
+
+| Exception                  | When                                                                                                                                           |
+|----------------------------|------------------------------------------------------------------------------------------------------------------------------------------------|
+| `TreeSitter::Error`        | grammar not found ("cannot find grammar <name>"), library cannot open, missing symbol, unsupported ABI, parser rejects a grammar or regions, a parse that does not finish |
+| `TreeSitter::QueryError`   | `Query.new` with a query the grammar rejects; `#kind` (`Syntax`, `NodeType`, `Field`, `Capture`, `Structure`, `Language`) and byte `#offset` |
+| `ArgumentError`            | `Query#match_limit=` below 1 ("match limit must be at least 1")                                                                                |

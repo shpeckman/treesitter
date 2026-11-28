@@ -136,6 +136,10 @@ lib LibTreeSitter
   fun ts_node_prev_named_sibling(node : Node) : Node
   fun ts_node_descendant_for_byte_range(node : Node, start : UInt32, stop : UInt32) : Node
   fun ts_node_named_descendant_for_byte_range(node : Node, start : UInt32, stop : UInt32) : Node
+  fun ts_node_descendant_for_point_range(node : Node, start : Point, stop : Point) : Node
+  fun ts_node_named_descendant_for_point_range(node : Node, start : Point, stop : Point) : Node
+  fun ts_node_field_name_for_child(node : Node, index : UInt32) : UInt8*
+  fun ts_node_first_named_child_for_byte(node : Node, byte : UInt32) : Node
   fun ts_node_eq(node : Node, other : Node) : Bool
 
   fun ts_tree_cursor_new(node : Node) : TreeCursor
@@ -157,6 +161,9 @@ lib LibTreeSitter
   fun ts_query_cursor_delete(cursor : Void*)
   fun ts_query_cursor_exec(cursor : Void*, query : Void*, node : Node)
   fun ts_query_cursor_set_byte_range(cursor : Void*, start : UInt32, stop : UInt32) : Bool
+  fun ts_query_cursor_set_point_range(cursor : Void*, start : Point, stop : Point) : Bool
+  fun ts_query_cursor_set_match_limit(cursor : Void*, limit : UInt32)
+  fun ts_query_cursor_did_exceed_match_limit(cursor : Void*) : Bool
   fun ts_query_cursor_next_match(cursor : Void*, match : QueryMatch*) : Bool
   fun ts_query_cursor_next_capture(cursor : Void*, match : QueryMatch*, capture_index : UInt32*) : Bool
 

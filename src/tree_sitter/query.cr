@@ -18,6 +18,9 @@ module TreeSitter
     end
   end
 
+  # The text a query run covers: an exclusive or inclusive range of bytes or of `Point`s.
+  alias QueryRange = Range(Int32, Int32) | Range(Point, Point)
+
   # A compiled query (S-expression patterns with `@captures` and predicates) for one `Language`. Run it over a node
   # with `each_capture` (captures in text order, for highlighting) or `each_match` (whole matches).
   class Query
@@ -27,6 +30,10 @@ module TreeSitter
     getter capture_names : Array(String)
     # Number of patterns.
     getter pattern_count : Int32
+    # The most matches a run keeps in progress at once, `nil` for the library's limit; see `#exceeded_match_limit?`.
+    getter match_limit : Int32? = nil
+    # Whether the last `#each_capture` or `#each_match` dropped matches because it reached `#match_limit`.
+    getter? exceeded_match_limit = false
 
     # Compiles *source*; raises `QueryError` where the grammar rejects it.
     def initialize(@language : Language, source : String)
@@ -43,6 +50,12 @@ module TreeSitter
       @properties = Array(Hash(String, String)).new(@pattern_count) { |pattern| Predicate.properties(@pointer, pattern) }
     end
 
+    # Sets `#match_limit`; raises `ArgumentError` when *limit* is below 1.
+    def match_limit=(limit : Int32?) : Int32?
+      raise ArgumentError.new("match limit must be at least 1") if limit && limit < 1
+      @match_limit = limit
+    end
+
     # :nodoc:
     def predicates(pattern : Int32) : Array(Predicate)
       @predicates[pattern]
@@ -53,9 +66,9 @@ module TreeSitter
       @properties[pattern]
     end
 
-    # Yields every capture under *node* in text order, within the byte *range* when given, skipping matches whose
+    # Yields every capture under *node* in text order, within the byte or point *range* when given, skipping matches whose
     # predicates fail on the text read from *source*.
-    def each_capture(node : Node, source : Source, range : Range(Int32, Int32)? = nil, & : Capture ->) : Nil
+    def each_capture(node : Node, source : Source, range : QueryRange? = nil, & : Capture ->) : Nil
       run(node, range) do |cursor|
         match = LibTreeSitter::QueryMatch.new
         index = 0_u32
@@ -74,12 +87,12 @@ module TreeSitter
     end
 
     # `each_capture` over the text of a string.
-    def each_capture(node : Node, source : String, range : Range(Int32, Int32)? = nil, & : Capture ->) : Nil
+    def each_capture(node : Node, source : String, range : QueryRange? = nil, & : Capture ->) : Nil
       each_capture(node, StringSource.new(source), range) { |capture| yield capture }
     end
 
-    # Yields every match under *node*, within the byte *range* when given, whose predicates pass on *source*.
-    def each_match(node : Node, source : Source, range : Range(Int32, Int32)? = nil, & : Match ->) : Nil
+    # Yields every match under *node*, within the byte or point *range* when given, whose predicates pass on *source*.
+    def each_match(node : Node, source : Source, range : QueryRange? = nil, & : Match ->) : Nil
       run(node, range) do |cursor|
         match = LibTreeSitter::QueryMatch.new
         while LibTreeSitter.ts_query_cursor_next_match(cursor, pointerof(match))
@@ -94,7 +107,7 @@ module TreeSitter
     end
 
     # `each_match` over the text of a string.
-    def each_match(node : Node, source : String, range : Range(Int32, Int32)? = nil, & : Match ->) : Nil
+    def each_match(node : Node, source : String, range : QueryRange? = nil, & : Match ->) : Nil
       each_match(node, StringSource.new(source), range) { |match| yield match }
     end
 
@@ -115,16 +128,24 @@ module TreeSitter
       predicates.all?(&.satisfied?(captures, tree, source))
     end
 
-    private def run(node : Node, range : Range(Int32, Int32)?, & : Void* ->) : Nil
+    private def run(node : Node, range : QueryRange?, & : Void* ->) : Nil
       cursor = LibTreeSitter.ts_query_cursor_new
+      @exceeded_match_limit = false
       begin
-        if range
+        case range
+        in Range(Int32, Int32)
           stop = range.excludes_end? ? range.end : range.end + 1
           LibTreeSitter.ts_query_cursor_set_byte_range(cursor, range.begin.to_u32, stop.to_u32)
+        in Range(Point, Point)
+          stop = range.excludes_end? ? range.end : Point.new(range.end.row, range.end.column + 1)
+          LibTreeSitter.ts_query_cursor_set_point_range(cursor, range.begin.to_lib, stop.to_lib)
+        in Nil
         end
+        @match_limit.try { |limit| LibTreeSitter.ts_query_cursor_set_match_limit(cursor, limit.to_u32) }
         LibTreeSitter.ts_query_cursor_exec(cursor, @pointer, node.to_unsafe)
         yield cursor
       ensure
+        @exceeded_match_limit = LibTreeSitter.ts_query_cursor_did_exceed_match_limit(cursor)
         LibTreeSitter.ts_query_cursor_delete(cursor)
       end
     end
