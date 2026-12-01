@@ -10,6 +10,7 @@ require "./tree_sitter/parser"
 require "./tree_sitter/source"
 require "./tree_sitter/predicate"
 require "./tree_sitter/query"
+require "./tree_sitter/grammar"
 
 # Bindings to the Tree-sitter C library (0.25 or newer, linked through `pkg-config`): grammars loaded from shared
 # libraries at run time (`Language.load`), incremental parsing (`Parser`, `Tree#edit`), syntax nodes (`Node`) and

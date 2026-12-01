@@ -1,4 +1,4 @@
-// fixtures/json/parser.c
+// grammars/json/parser.c
 #include "tree_sitter/parser.h"
 
 #if defined(__GNUC__) || defined(__clang__)

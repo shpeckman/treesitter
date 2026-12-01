@@ -9,7 +9,7 @@ module TreeSitter
     # Where the compiled libraries go; removed by `clean`.
     DIRECTORY = File.join(Dir.tempdir, "treesitter-fixture-#{Process.pid}")
     # :nodoc:
-    SOURCES = File.expand_path("../fixtures", __DIR__)
+    SOURCES = File.expand_path("../grammars", __DIR__)
 
     # The shared library of the bundled grammar *name* (`"json"` or `"tree"`), compiled on first use; raises `Error` when `cc` fails.
     def self.library(name : String) : String

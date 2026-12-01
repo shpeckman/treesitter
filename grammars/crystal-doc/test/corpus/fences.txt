@@ -1,0 +1,57 @@
+==================
+Untagged Crystal fence
+==================
+```
+unicorn = Unicorn.new
+unicorn.horns # => 1
+```
+---
+(document
+  (fenced_code_block
+    fence: (fence_open)
+    (code_line (code_text))
+    (code_line (code_text))
+    close: (fence_close)))
+
+==================
+Tagged plain text fence
+==================
+```plain
+"output"
+```
+---
+(document
+  (fenced_code_block
+    fence: (fence_open)
+    info: (info_string)
+    (code_line (code_text))
+    close: (fence_close)))
+
+==================
+Tilde fence with blank code line
+==================
+~~~crystal
+one
+
+three
+~~~
+---
+(document
+  (fenced_code_block
+    fence: (fence_open)
+    info: (info_string)
+    (code_line (code_text))
+    (code_line)
+    (code_line (code_text))
+    close: (fence_close)))
+
+==================
+Empty fence
+==================
+```
+```
+---
+(document
+  (fenced_code_block
+    fence: (fence_open)
+    close: (fence_close)))

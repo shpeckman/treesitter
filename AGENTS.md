@@ -17,7 +17,21 @@ dependencies:
 ```crystal
 require "treesitter"          # bindings
 require "treesitter/fixture"  # specs only: bundled json and tree grammars
+require "treesitter/grammars/crystal-doc" # crystal_doc grammar in pure Crystal
 ```
+
+`TreeSitter::Grammars::CrystalDoc.language` returns the `crystal_doc`
+grammar (Crystal doc-comment markup; root node `document`) without a C
+compiler or `.so`.
+
+Convert a grammar's generated `parser.c` to Crystal:
+
+```sh
+crystal run src/generate.cr -- [--require PATH] [--module NAME] parser.c out.cr
+```
+
+The output defines `TreeSitter::Grammars::<Name>.language`. `--require`
+(default `treesitter`) is the path the output requires for this shard.
 
 ## Gotchas
 
@@ -59,6 +73,14 @@ require "treesitter/fixture"  # specs only: bundled json and tree grammars
   `Tree#copy` is cheap and independent.
 
 ## Extension points (`:nodoc:` but reachable)
+
+- `TreeSitter::Generator.generate(source, io, path:, requirement:, module_name:)`
+  writes the Crystal conversion of `parser.c` text; raises
+  `TreeSitter::Error` for external scanners, lexer fall-through or
+  unrecognised C. Supports ABI 14 and 15 output of the Tree-sitter CLI.
+- `TreeSitter::Grammar.language(**tables)` builds a `Language` from flat
+  `Slice` tables and a lex proc; generated grammar files call it. Tables
+  stay referenced for the life of the language.
 
 - `to_unsafe` on `Parser`, `Tree`, `Node`, `Query` returns the C handle for
   calling `LibTreeSitter` functions directly. `LibTreeSitter` binds only the

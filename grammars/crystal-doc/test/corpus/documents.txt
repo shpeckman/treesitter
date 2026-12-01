@@ -1,0 +1,28 @@
+==================
+Paragraphs and blank lines
+==================
+First paragraph.
+
+Second paragraph.
+---
+(document
+  (paragraph (text))
+  (blank_line)
+  (paragraph (text)))
+
+==================
+Multiline paragraph
+==================
+First line
+second line
+---
+(document
+  (paragraph (text) (text)))
+
+==================
+No final newline
+==================
+See `Unicorn#horns`.
+---
+(document
+  (paragraph (text) (api_reference) (text)))

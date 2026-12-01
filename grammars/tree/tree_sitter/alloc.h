@@ -1,4 +1,3 @@
-// fixtures/json/tree_sitter/alloc.h
 #ifndef TREE_SITTER_ALLOC_H_
 #define TREE_SITTER_ALLOC_H_
 

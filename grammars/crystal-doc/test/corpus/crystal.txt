@@ -1,0 +1,72 @@
+==================
+Crystal directives
+==================
+:ditto:
+:nodoc:
+:showdoc:
+:inherit:
+---
+(document
+  (directive name: (directive_name))
+  (directive name: (directive_name))
+  (directive name: (directive_name))
+  (directive name: (directive_name)))
+
+==================
+All admonition keywords
+==================
+BUG: one
+DEPRECATED two
+EXPERIMENTAL: three
+FIXME four
+NOTE: five
+OPTIMIZE six
+TODO: seven
+WARNING eight
+---
+(document
+  (admonition keyword: (admonition_keyword) (text))
+  (admonition keyword: (admonition_keyword) (text))
+  (admonition keyword: (admonition_keyword) (text))
+  (admonition keyword: (admonition_keyword) (text))
+  (admonition keyword: (admonition_keyword) (text))
+  (admonition keyword: (admonition_keyword) (text))
+  (admonition keyword: (admonition_keyword) (text))
+  (admonition keyword: (admonition_keyword) (text)))
+
+==================
+Admonition without colon or body
+==================
+NOTE
+---
+(document
+  (admonition keyword: (admonition_keyword)))
+
+==================
+Crystal API references
+==================
+`Unicorn` `#horns` `.new(name, age)` `Unicorn#horns` `Unicorn.new` `Unicorn::CONST` `self`
+---
+(document
+  (paragraph
+    (api_reference)
+    (text)
+    (api_reference)
+    (text)
+    (api_reference)
+    (text)
+    (api_reference)
+    (text)
+    (api_reference)
+    (text)
+    (api_reference)
+    (text)
+    (api_reference)))
+
+==================
+Plain code span
+==================
+Always returns `1`.
+---
+(document
+  (paragraph (text) (code_span) (text)))

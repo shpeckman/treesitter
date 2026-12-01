@@ -1,0 +1,74 @@
+==================
+Heading and inline emphasis
+==================
+## Returns *value* ##
+---
+(document
+  (atx_heading
+    (heading_marker)
+    (text)
+    (emphasis)
+    (closing_sequence)))
+
+==================
+Paragraph formatting and link
+==================
+Creates a **legendary** and *useful* [link](https://example.com).
+---
+(document
+  (paragraph
+    (text)
+    (strong_emphasis)
+    (text)
+    (emphasis)
+    (text)
+    (link text: (link_text) destination: (link_destination))
+    (text)))
+
+==================
+Lists
+==================
+- one
+2. two
+* three
+---
+(document
+  (list_item marker: (list_marker) (text))
+  (list_item marker: (list_marker) (text))
+  (list_item marker: (list_marker) (text)))
+
+==================
+Quote and thematic break
+==================
+> quoted
+---
+---
+(document
+  (block_quote (quote_marker) (text))
+  (thematic_break))
+
+==================
+Link reference definition
+==================
+[docs]: https://example.com "Docs"
+---
+(document
+  (link_reference_definition
+    label: (link_label)
+    destination: (link_destination)
+    title: (link_title)))
+
+==================
+Image autolink entity and HTML
+==================
+![alt](img.png) <https://example.com> &amp; <br>
+---
+(document
+  (paragraph
+    (image text: (link_text) destination: (link_destination))
+    (text)
+    (autolink)
+    (text)
+    (entity)
+    (text)
+    (html_tag)))

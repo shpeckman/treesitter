@@ -48,12 +48,12 @@ json = TreeSitter::Language.load("json")
 
 ### Parsing
 
-| Call                                                                 | Parses                                                                                                                                                                |
-|----------------------------------------------------------------------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| `parse(text, old_tree = nil)`                                        | A string                                                                                                                                                              |
-| `parse(old_tree = nil) { \|byte, point\| bytes }`                    | Text read in chunks: the block gets a byte offset and its `Point` and returns the bytes from there, of any length, and an empty slice at the end. Text kept as lines can answer by `point.row` and `point.column` |
-| `parse(old_tree, cancel: ->(byte : Int32) { … }) { \|byte, point\| bytes }` | Chunks as above, asking `cancel` with the byte reached as it goes; returns `nil` once it answers `true` (a time budget, a newer edit), and the next parse starts over |
-| `parse(text, old_tree = nil, timeout: 50.milliseconds)`              | A string within a time budget; returns `nil` once it runs out, so a grammar whose error recovery explodes on some input cannot take unbounded time or memory          |
+| Call                                                                        | Parses                                                                                                                                                                                                            |
+|-----------------------------------------------------------------------------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `parse(text, old_tree = nil)`                                               | A string                                                                                                                                                                                                          |
+| `parse(old_tree = nil) { \|byte, point\| bytes }`                           | Text read in chunks: the block gets a byte offset and its `Point` and returns the bytes from there, of any length, and an empty slice at the end. Text kept as lines can answer by `point.row` and `point.column` |
+| `parse(old_tree, cancel: ->(byte : Int32) { … }) { \|byte, point\| bytes }` | Chunks as above, asking `cancel` with the byte reached as it goes; returns `nil` once it answers `true` (a time budget, a newer edit), and the next parse starts over                                             |
+| `parse(text, old_tree = nil, timeout: 50.milliseconds)`                     | A string within a time budget; returns `nil` once it runs out, so a grammar whose error recovery explodes on some input cannot take unbounded time or memory                                                      |
 
 A chunk must stay unchanged until the next call; the parser keeps the last one alive. Raises `Error` when the parse does not finish.
 
@@ -85,15 +85,15 @@ Offsets are bytes into UTF-8 text. A `Point` is a zero-based row and a byte colu
 
 `Node` is a value tied to its `Tree`, and it keeps the tree alive. Every navigation method returns `nil` where there is no node.
 
-| Group    | Methods                                                                                                                                                                       |
-|----------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| Identity | `type`, `named?`, `extra?`, `==`                                                                                                                                              |
-| Position | `start_byte`, `end_byte`, `range`, `start_point`, `end_point`                                                                                                                 |
-| Errors   | `error?` (an `ERROR` node), `missing?` (inserted by recovery, zero width), `has_error?` (either one inside), `error_bytes` (bytes in `ERROR` nodes plus one per missing node) |
+| Group    | Methods                                                                                                                                                                                                                                |
+|----------|----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| Identity | `type`, `named?`, `extra?`, `==`                                                                                                                                                                                                       |
+| Position | `start_byte`, `end_byte`, `range`, `start_point`, `end_point`                                                                                                                                                                          |
+| Errors   | `error?` (an `ERROR` node), `missing?` (inserted by recovery, zero width), `has_error?` (either one inside), `error_bytes` (bytes in `ERROR` nodes plus one per missing node)                                                          |
 | Tree     | `parent`, `child(i)`, `child_count`, `named_child(i)`, `named_child_count`, `field(name)`, `field_name_for_child(i)` (`nil` outside a field), `first_named_child_for_byte(byte)` (the first named child containing *byte* or after it) |
-| Siblings | `next_sibling`, `previous_sibling`, `next_named_sibling`, `previous_named_sibling`                                                                                            |
-| Search   | `descendant(from, to)`, `named_descendant(from, to)`: the smallest node spanning a byte range, or a `Point` range when given two points                                     |
-| Walk     | `each_child`, `each_named_child`, `each_descendant`: the node and everything below it, each before its children                                                               |
+| Siblings | `next_sibling`, `previous_sibling`, `next_named_sibling`, `previous_named_sibling`                                                                                                                                                     |
+| Search   | `descendant(from, to)`, `named_descendant(from, to)`: the smallest node spanning a byte range, or a `Point` range when given two points                                                                                                |
+| Walk     | `each_child`, `each_named_child`, `each_descendant`: the node and everything below it, each before its children                                                                                                                        |
 
 ### Queries
 
@@ -122,7 +122,7 @@ A query the grammar rejects raises `QueryError`, which carries its `kind` (`Synt
 ### Predicates
 
 | Predicate                              | Passes when the capture's text                              |
-|----------------------------------------|-------------------------------------------------------------|
+|----------------/home/spaceman------------------------|-------------------------------------------------------------|
 | `#eq? @a "x"`, `#eq? @a @b`            | Equals the string, or the other capture's text              |
 | `#match? @a "re"` (also `#vim-match?`) | Matches the regular expression (PCRE)                       |
 | `#lua-match? @a "%u%w*"`               | Matches the Lua pattern, translated to a regular expression |
@@ -130,17 +130,39 @@ A query the grammar rejects raises `QueryError`, which carries its `kind` (`Synt
 
 Helix's node predicates test the captured nodes instead of their text:
 
-| Predicate               | Passes when                                   |
-|-------------------------|-----------------------------------------------|
-| `#kind-eq? @a "type"`   | The node's type is the string                 |
-| `#same-line? @a @b`     | Both nodes start on the same row              |
-| `#one-line? @a`         | The node starts and ends on the same row      |
+| Predicate             | Passes when                              |
+|-----------------------|------------------------------------------|
+| `#kind-eq? @a "type"` | The node's type is the string            |
+| `#same-line? @a @b`   | Both nodes start on the same row         |
+| `#one-line? @a`       | The node starts and ends on the same row |
 
 Each predicate has a `not-` form (`#not-eq?`, …). A capture missing from the match passes. Directives (`#set!`, `#make-range!`), unknown predicates and a `#match?` whose expression does not compile are skipped, so the match is reported as if they were absent.
 
 `query.properties(pattern)` holds the `#set!` directives of a pattern as key → value (`""` when a key is set without
 one): `(#set! injection.language "lua")` gives `{"injection.language" => "lua"}`. Read it with `match.pattern` or
 `capture.pattern`.
+
+### Grammars in Crystal
+
+`grammars/crystal-doc` holds the Crystal documentation-comment grammar converted to Crystal, so no C compiler or shared library is needed. Require it and use its language like any other:
+
+```crystal
+require "treesitter/grammars/crystal-doc"
+
+parser = TreeSitter::Parser.new(TreeSitter::Grammars::CrystalDoc.language)
+tree = parser.parse("Returns the *name*.\n")
+tree.root.type # => "document"
+```
+
+`TreeSitter::Grammars::CrystalDoc.language` builds the grammar on first call and returns the same `Language` afterwards. Parse trees match those of the C grammar node for node.
+
+Convert another grammar from its generated `parser.c` (ABI 14 or 15, no external scanner) with:
+
+```sh
+crystal run src/generate.cr -- [--require PATH] [--module NAME] path/to/parser.c output.cr
+```
+
+The output defines `TreeSitter::Grammars::<Name>.language`; `--module` sets `<Name>` (default: the grammar name in CamelCase) and `--require` the path the output requires for this shard (default `treesitter`). The converter exits with an error for grammars with an external scanner or C it does not recognise.
 
 ## Spec fixture
 
@@ -153,13 +175,13 @@ TreeSitter::Fixture.library("tree")   # path of the compiled .so
 TreeSitter::Fixture.clean             # removes the compiled libraries
 ```
 
-The JSON grammar (`fixtures/json`, MIT) comes from tree-sitter-json. The directory-tree grammar (`fixtures/tree`) includes its `grammar.js` source, highlight queries, corpus tests, and a full example. Regenerate its ABI-14 parser with:
+The JSON grammar (`grammars/json`, MIT) comes from tree-sitter-json. The directory-tree grammar (`grammars/tree`) includes its `grammar.js` source, highlight queries, corpus tests, and a full example. Regenerate its ABI-14 parser with:
 
 ```sh
-cd fixtures/tree
+cd grammars/tree
 npx --yes tree-sitter-cli@0.25.10 generate --abi 14 -o . grammar.js
 ```
 
 ## License
 
-MIT. The bundled JSON grammar keeps its own MIT license in `fixtures/json/LICENSE`.
+MIT. The bundled JSON grammar keeps its own MIT license in `grammars/json/LICENSE`.
