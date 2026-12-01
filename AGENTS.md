@@ -42,9 +42,12 @@ The output defines `TreeSitter::Grammars::<Name>.language`. `--require`
 (default `treesitter`) is the path the output requires for this shard.
 `--scanner` is required for a grammar with an external scanner; the output
 compiles it (`.c` with `CC`, `.cc`/`.cpp` with `CXX` and `-lstdc++`) to
-`<scanner>.o` next to the source at link time, found relative to the output
+`<scanner>.o` next to the source at link time (again when the source or a
+header beside it or in `tree_sitter/` is newer), found relative to the output
 file. `node_types.cr` writes one struct per named node type (`TYPE`,
-`.from?`, field methods, `children`), supertype aliases, `AnyNode` and
+`.from?`, field methods, `children`), supertype aliases (colliding constant
+names get a numeric suffix: `_expression` → `Expression`, `expression` →
+`Expression2`), `AnyNode` and
 `Module::Name.wrap(node)`.
 
 ## Installing grammars
@@ -134,7 +137,16 @@ tools/grammars.sh -r other.yml list   # another registry
 - `Query#each_capture`/`#each_match` take `containing:` (captured nodes must
   lie inside; emulated, the runtime 0.25 has no containing range), and
   `max_start_depth=`, `timeout=` (then `timed_out?`) apply to later runs.
-  `#is?`/`#is-not?` do not filter in `Query`, only in `Highlighter`.
+  `#is?`/`#is-not?` do not filter in `Query`, only in `Highlighter`, where
+  `local` means a `@local.definition` or a reference that resolves to one.
+- `Highlighter` applies `(#offset! @injection.content sr sc er ec)` (Neovim
+  row/column deltas) to injected text; other directives are ignored there.
+  Overlapping regions of a combined injection are merged.
+- `#strip!` regexes (tags) are multiline without dotall; an invalid one raises
+  `TreeSitter::Error` from `TagsConfiguration.new`.
+- `Language#symbol_name`, `#symbol_type` return `nil` and `#subtypes` `[]`,
+  `#next_state` 0 for out-of-range ids. `Language::ERROR_SYMBOL` (65535) is
+  `"ERROR"`; `symbol("ERROR")` returns it, other unknown names `nil`.
 - `Highlighter#highlight` returns all events at once; `Text` events carry
   byte ranges of the source. `HighlightConfiguration#configure` must run
   before highlighting, else nothing is highlighted.
@@ -168,6 +180,6 @@ tools/grammars.sh -r other.yml list   # another registry
 
 | Exception                  | When                                                                                                                                           |
 |----------------------------|------------------------------------------------------------------------------------------------------------------------------------------------|
-| `TreeSitter::Error`        | grammar not found ("cannot find grammar <name>"), library cannot open, missing symbol, unsupported ABI, parser rejects a grammar or regions, a parse that does not finish, invalid `tree-sitter.json` or `node-types.json`, a typed node's required field missing |
-| `TreeSitter::QueryError`   | `Query.new` with a query the grammar rejects; `#kind` (`Syntax`, `NodeType`, `Field`, `Capture`, `Structure`, `Language`) and byte `#offset` |
+| `TreeSitter::Error`        | grammar not found ("cannot find grammar <name>"), library cannot open, missing symbol, unsupported ABI, parser rejects a grammar or regions, a parse that does not finish, invalid `tree-sitter.json` or `node-types.json` (syntax or shape), an invalid `#strip!` regex, a typed node's required field missing |
+| `TreeSitter::QueryError`   | `Query.new` with a query the grammar rejects; `#kind` (`Syntax`, `NodeType`, `Field`, `Capture`, `Structure`, `Language`) and byte `#offset` (for `HighlightConfiguration`/`TagsConfiguration`, in the query text that holds the error) |
 | `ArgumentError`            | `Query#match_limit=` below 1 ("match limit must be at least 1")                                                                                |

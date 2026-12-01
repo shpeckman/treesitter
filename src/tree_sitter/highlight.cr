@@ -20,15 +20,13 @@ module TreeSitter
     # The highlight names given to `#configure`, in order; `Highlighter::Start#highlight` indexes them.
     getter highlight_names : Array(String) = [] of String
 
-    # Compiles the queries; raises `QueryError` where the grammar rejects one. *name* defaults to the grammar's own.
+    # Compiles the queries; raises `QueryError` where the grammar rejects one, with the offset in that query's
+    # text. *name* defaults to the grammar's own.
     def initialize(@language : Language, highlights : String, injections : String = "", locals : String = "",
                    name : String? = nil)
       @name = name || @language.name || ""
-      @query = Query.new(@language, "#{locals}\n#{highlights}")
+      @query, @highlights_pattern = Query.join(@language, locals, highlights)
       @injection_query = Query.new(@language, injections)
-      boundary = locals.bytesize + 1
-      @highlights_pattern = (0...@query.pattern_count).find { |pattern| @query.pattern_range(pattern).begin >= boundary } ||
-                            @query.pattern_count
       @highlight_indices = Array(Int32?).new(@query.capture_names.size, nil)
     end
 
@@ -78,10 +76,14 @@ module TreeSitter
   #
   # A node takes the highlight of the first pattern that captures it. A reference to a local variable takes the
   # highlight of its definition; `(#is? local)` and `(#is-not? local)` limit a pattern to nodes that are or are not
-  # such references. Injections read the language from an `@injection.language` capture or the
-  # `injection.language` property, highlight `@injection.content` nodes without their children unless
-  # `injection.include-children` is set, join all matches of a pattern into one document with `injection.combined`,
-  # and accept `injection.self` and `injection.parent` for the current and the enclosing language.
+  # local: definitions and references that resolve to one.
+  #
+  # Injections read the language from an `@injection.language` capture or the `injection.language` property,
+  # highlight `@injection.content` nodes without their children unless `injection.include-children` is set, join
+  # all matches of a pattern into one document with `injection.combined`, and accept `injection.self` and
+  # `injection.parent` for the current and the enclosing language.
+  # `(#offset! @injection.content start_row start_column end_row end_column)` moves the injected text's start and
+  # end by those rows and columns, as in Neovim, to leave out comment delimiters.
   class Highlighter
     # A highlight begins; *highlight* indexes `HighlightConfiguration#highlight_names`.
     record Start, highlight : Int32
@@ -95,6 +97,8 @@ module TreeSitter
 
     # Injections nest at most this deep.
     MAX_DEPTH = 32
+
+    private record NodeKey, id : Void*, start_byte : Int32, end_byte : Int32
 
     private record Span, start_byte : Int32, end_byte : Int32, highlight : Int32, depth : Int32, order : Int32
 
@@ -157,13 +161,14 @@ module TreeSitter
                                 spans : Array(Span)) : Nil
       query = config.query
       scopes = [Scope.new(Int32::MAX, false)]
-      references = {} of {Int32, Int32} => Int32?
+      # Local nodes (definitions and resolved references) by identity, with the highlight they take.
+      locals = {} of NodeKey => Int32?
       pending = nil
       last = nil
       query.each_capture(tree.root, source) do |capture|
         node = capture.node
         range = node.range
-        key = {range.begin, range.end}
+        key = NodeKey.new(node.to_unsafe.id, range.begin, range.end)
         while scopes.size > 1 && scopes.last.end_byte <= range.begin
           scopes.pop
         end
@@ -176,16 +181,17 @@ module TreeSitter
             local = Local.new(text(source, range), range)
             scopes.last.locals << local
             pending = local
+            locals[key] = nil unless locals.has_key?(key)
           when "local.reference"
-            references[key] = lookup(scopes, text(source, range))
+            lookup(scopes, text(source, range)).try { |definition| locals[key] = definition.highlight }
           end
           next
         end
         next if last == key
-        reference = references.has_key?(key)
-        next unless query.property_predicates(capture.pattern).all? { |test| test.key != "local" || test.positive == reference }
+        local = locals.has_key?(key)
+        next unless query.property_predicates(capture.pattern).all? { |test| test.key != "local" || test.positive == local }
         last = key
-        highlight = references[key]? || config.highlight_index(capture.id)
+        highlight = locals[key]? || config.highlight_index(capture.id)
         next unless highlight
         if (definition = pending) && definition.range == range && definition.highlight.nil?
           definition.highlight = highlight
@@ -194,11 +200,10 @@ module TreeSitter
       end
     end
 
-    # The highlight of the innermost definition of *name* visible from the scope stack, `nil` when unknown or not
-    # highlighted.
-    private def lookup(scopes : Array(Scope), name : String) : Int32?
+    # The innermost definition of *name* visible from the scope stack, `nil` when there is none.
+    private def lookup(scopes : Array(Scope), name : String) : Local?
       scopes.reverse_each do |scope|
-        scope.locals.reverse_each { |local| return local.highlight if local.name == name }
+        scope.locals.reverse_each { |local| return local if local.name == name }
         break unless scope.inherits?
       end
       nil
@@ -223,43 +228,90 @@ module TreeSitter
                  end
         next unless target
         children = properties.has_key?("injection.include-children")
-        found = match.nodes("injection.content").flat_map { |node| content_regions(node, children, source, lines, regions) }
+        offset = offset(query, match.pattern)
+        found = match.nodes("injection.content").flat_map do |node|
+          content_regions(node, children, offset, source, lines, regions)
+        end
         if properties.has_key?("injection.combined")
           entry = combined[match.pattern] ||= {target, [] of Region}
           entry[1].concat(found)
         elsif !found.empty?
+          found = merge(found)
           yield target, found unless target.same?(config) && regions == found
         end
       end
       combined.each_value do |target, found|
         next if found.empty?
-        found.sort_by!(&.start_byte)
+        found = merge(found)
         yield target, found unless target.same?(config) && regions == found
       end
     end
 
-    # The node's bytes, without its children unless *children*, within the enclosing layer's *regions*.
-    private def content_regions(node : Node, children : Bool, source : String, lines : Array(Int32),
-                                regions : Array(Region)?) : Array(Region)
+    # The row and column deltas of *pattern*'s `(#offset! @injection.content start_row start_column end_row
+    # end_column)`, `nil` without one.
+    private def offset(query : Query, pattern : Int32) : {Int32, Int32, Int32, Int32}?
+      query.directives(pattern).each do |directive|
+        next unless directive.name == "offset!" && directive.captures.first? == "injection.content"
+        values = directive.values.compact_map(&.to_i?)
+        return {values[0], values[1], values[2], values[3]} if values.size == 4
+      end
+      nil
+    end
+
+    # *regions* sorted, with overlapping ones joined, as `Parser#included_regions=` requires.
+    private def merge(regions : Array(Region)) : Array(Region)
+      merged = [] of Region
+      regions.sort_by { |region| {region.start_byte, region.end_byte} }.each do |region|
+        previous = merged.last?
+        if previous && region.start_byte < previous.end_byte
+          next if region.end_byte <= previous.end_byte
+          merged[-1] = Region.new(previous.start_byte, region.end_byte, previous.start_point, region.end_point)
+        else
+          merged << region
+        end
+      end
+      merged
+    end
+
+    # The node's bytes, moved by *offset*, without its children unless *children*, within the enclosing layer's
+    # *regions*.
+    private def content_regions(node : Node, children : Bool, offset : {Int32, Int32, Int32, Int32}?, source : String,
+                                lines : Array(Int32), regions : Array(Region)?) : Array(Region)
+      low = node.start_byte
+      high = node.end_byte
+      if offset
+        low = moved(lines, node.start_point, offset[0], offset[1], source.bytesize)
+        high = moved(lines, node.end_point, offset[2], offset[3], source.bytesize)
+      end
       pieces = [] of {Int32, Int32}
-      start = node.start_byte
+      start = low
       unless children
         node.each_child do |child|
-          pieces << {start, child.start_byte} if child.start_byte > start
+          pieces << {start, Math.min(child.start_byte, high)} if child.start_byte > start
           start = Math.max(start, child.end_byte)
         end
       end
-      pieces << {start, node.end_byte} if node.end_byte > start
+      pieces << {start, high} if high > start
       if regions
         pieces = pieces.flat_map do |from, to|
           regions.compact_map do |region|
-            low = Math.max(from, region.start_byte)
-            high = Math.min(to, region.end_byte)
-            {low, high} if high > low
+            clipped_low = Math.max(from, region.start_byte)
+            clipped_high = Math.min(to, region.end_byte)
+            {clipped_low, clipped_high} if clipped_high > clipped_low
           end
         end
       end
-      pieces.map { |from, to| Region.new(from, to, point(lines, from), point(lines, to)) }
+      pieces.compact_map do |from, to|
+        Region.new(from, to, point(lines, from), point(lines, to)) if to > from
+      end
+    end
+
+    # The byte at *point* moved by *rows* and *columns*, within the source.
+    private def moved(lines : Array(Int32), point : Point, rows : Int32, columns : Int32, size : Int32) : Int32
+      row = point.row + rows
+      return 0 if row < 0
+      return size if row >= lines.size
+      (lines[row] + point.column + columns).clamp(0, size)
     end
 
     private def line_starts(source : String) : Array(Int32)

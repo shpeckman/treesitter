@@ -161,7 +161,6 @@ lib LibTreeSitter
   fun ts_tree_root_node(tree : Void*) : Node
   fun ts_tree_edit(tree : Void*, edit : InputEdit*)
   fun ts_tree_get_changed_ranges(old_tree : Void*, new_tree : Void*, length : UInt32*) : Range*
-  fun ts_tree_language(tree : Void*) : Void*
   fun ts_tree_included_ranges(tree : Void*, length : UInt32*) : Range*
   fun ts_tree_root_node_with_offset(tree : Void*, offset_bytes : UInt32, offset_extent : Point) : Node
   fun ts_tree_print_dot_graph(tree : Void*, fd : Int32)
@@ -197,7 +196,6 @@ lib LibTreeSitter
   fun ts_node_grammar_type(node : Node) : UInt8*
   fun ts_node_symbol(node : Node) : UInt16
   fun ts_node_grammar_symbol(node : Node) : UInt16
-  fun ts_node_language(node : Node) : Void*
   fun ts_node_string(node : Node) : UInt8*
   fun ts_node_has_changes(node : Node) : Bool
   fun ts_node_parse_state(node : Node) : UInt16

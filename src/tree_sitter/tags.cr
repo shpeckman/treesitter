@@ -30,12 +30,16 @@ module TreeSitter
     # The locals and tags patterns, locals first.
     getter query : Query
 
-    # Compiles the queries; raises `QueryError` where the grammar rejects one.
+    # Compiles the queries; raises `QueryError` where the grammar rejects one, with the offset in that query's
+    # text, and `Error` for a `#strip!` regex that does not compile.
     def initialize(@language : Language, tags : String, locals : String = "")
-      @query = Query.new(@language, "#{locals}\n#{tags}")
-      boundary = locals.bytesize + 1
-      @tags_pattern = (0...@query.pattern_count).find { |pattern| @query.pattern_range(pattern).begin >= boundary } ||
-                      @query.pattern_count
+      @query, @tags_pattern = Query.join(@language, locals, tags)
+      @strips = Array(Array(Regex)).new(@query.pattern_count) do |pattern|
+        @query.directives(pattern).compact_map do |directive|
+          next unless directive.name == "strip!" && directive.captures.first? == "doc"
+          directive.values.first?.try { |regex| strip_regex(regex) }
+        end
+      end
     end
 
     # The tags of *source*, in text order.
@@ -78,7 +82,7 @@ module TreeSitter
     private def local?(scopes : Array({Range(Int32, Int32), Bool, Array(String)}), tag : Tag) : Bool
       range = tag.name_range
       enclosing = scopes.select { |entry| entry[0].begin <= range.begin && range.end <= entry[0].end }
-        .sort_by! { |entry| entry[0].begin - entry[0].end }
+        .sort_by! { |entry| entry[0].end - entry[0].begin }
       enclosing.each do |(_, inherits, names)|
         return true if names.includes?(tag.name)
         break unless inherits
@@ -101,16 +105,11 @@ module TreeSitter
     private def docs(match : Match, name : Node, source : String) : String?
       nodes = match.nodes("doc")
       return nil if nodes.empty?
-      strip = [] of Regex
+      strip = @strips[match.pattern]
       @query.directives(match.pattern).each do |directive|
-        next unless directive.captures.first? == "doc"
-        case directive.name
-        when "select-adjacent!"
-          anchor = directive.captures[1]?.try { |capture| match[capture] } || name
-          nodes = adjacent(nodes, anchor)
-        when "strip!"
-          directive.values.first?.try { |pattern| strip << Regex.new(pattern, Regex::Options::MULTILINE) rescue nil }
-        end
+        next unless directive.name == "select-adjacent!" && directive.captures.first? == "doc"
+        anchor = directive.captures[1]?.try { |capture| match[capture] } || name
+        nodes = adjacent(nodes, anchor)
       end
       return nil if nodes.empty?
       texts = nodes.map do |node|
@@ -130,6 +129,13 @@ module TreeSitter
         row = node.start_point.row
       end
       kept.reverse!
+    end
+
+    # `^` and `$` match at line breaks; `.` does not cross them, as in Tree-sitter.
+    private def strip_regex(pattern : String) : Regex
+      Regex.new(pattern, Regex::Options::MULTILINE_ONLY)
+    rescue error : ArgumentError | Regex::Error
+      raise Error.new("invalid #strip! regex #{pattern.inspect}: #{error.message}")
     end
 
     private def text(source : String, range : Range(Int32, Int32)) : String

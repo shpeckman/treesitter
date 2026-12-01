@@ -41,6 +41,18 @@ describe TreeSitter::HighlightConfiguration do
   it "raises QueryError for an invalid query" do
     expect_raises(TreeSitter::QueryError) { TreeSitter::HighlightConfiguration.new(JSON_GRAMMAR, "(nope) @x") }
   end
+
+  it "reports QueryError offsets in the query that holds the error" do
+    error = expect_raises(TreeSitter::QueryError) do
+      TreeSitter::HighlightConfiguration.new(JSON_GRAMMAR, "(number) @n (nope) @x", locals: "(object) @local.scope")
+    end
+    error.offset.should eq(13)
+    error.kind.should eq(TreeSitter::QueryError::Kind::NodeType)
+    error = expect_raises(TreeSitter::QueryError) do
+      TreeSitter::HighlightConfiguration.new(JSON_GRAMMAR, "(number) @n", locals: "(object) @local.scope (nope)")
+    end
+    error.offset.should eq(23)
+  end
 end
 
 describe TreeSitter::Highlighter do
@@ -76,7 +88,32 @@ describe TreeSitter::Highlighter do
     config.configure(["variable", "property", "string"])
     text = %({"a": ["a", "b"]})
     render(config, text, TreeSitter::Highlighter.new.highlight(config, text))
-      .should eq(%({<property>"a"</property>: [<property>"a"</property>, <variable>"b"</variable>]}))
+      .should eq(%({<variable>"a"</variable>: [<variable>"a"</variable>, <string>"b"</string>]}))
+  end
+
+  it "counts only definitions and resolved references as local" do
+    locals = <<-SCM
+      (object) @local.scope
+      (pair key: (string) @local.definition)
+      (array (string) @local.reference)
+      SCM
+    highlights = <<-SCM
+      (pair key: (string) @property)
+      ((string) @builtin (#is-not? local))
+      (string) @string
+      SCM
+    config = TreeSitter::HighlightConfiguration.new(JSON_GRAMMAR, highlights, locals: locals)
+    config.configure(["property", "builtin", "string"])
+    text = %({"a": ["a", "b"]})
+    render(config, text, TreeSitter::Highlighter.new.highlight(config, text))
+      .should eq(%({<property>"a"</property>: [<property>"a"</property>, <builtin>"b"</builtin>]}))
+  end
+
+  it "highlights a node and its child of the same range separately" do
+    config = TreeSitter::HighlightConfiguration.new(JSON_GRAMMAR, "(document) @outer\n(number) @number")
+    config.configure(["outer", "number"])
+    text = "1"
+    render(config, text, TreeSitter::Highlighter.new.highlight(config, text)).should eq("<outer><number>1</number></outer>")
   end
 
   it "highlights injected languages" do
@@ -107,6 +144,33 @@ describe TreeSitter::Highlighter do
     rendered = render(config, text, TreeSitter::Highlighter.new.highlight(config, text) { config })
     rendered.should contain("<number>1</number>")
     rendered.should contain("<number>2</number>")
+  end
+
+  it "moves injected text by #offset!" do
+    injections = <<-SCM
+      ((comment) @injection.content
+        (#offset! @injection.content 0 2 0 0)
+        (#set! injection.language "json"))
+      SCM
+    config = TreeSitter::HighlightConfiguration.new(JSON_GRAMMAR, "(number) @number (comment) @comment", injections)
+    config.configure(["number", "comment"])
+    text = "[1, // [2, 3]\n4]"
+    render(config, text, TreeSitter::Highlighter.new.highlight(config, text) { config })
+      .should eq("[<number>1</number>, <comment>// [<number>2</number>, <number>3</number>]</comment>\n<number>4</number>]")
+  end
+
+  it "joins overlapping regions of a combined injection" do
+    injections = <<-SCM
+      ((array) @injection.content
+        (#set! injection.language "json")
+        (#set! injection.combined)
+        (#set! injection.include-children))
+      SCM
+    config = TreeSitter::HighlightConfiguration.new(JSON_GRAMMAR, "(number) @number", injections)
+    config.configure(["number"])
+    text = "{\"a\": [[1], 2]}"
+    render(config, text, TreeSitter::Highlighter.new.highlight(config, text) { config })
+      .should eq("{\"a\": [[<number><number>1</number></number>], <number><number>2</number></number>]}")
   end
 end
 
@@ -145,5 +209,42 @@ describe TreeSitter::TagsConfiguration do
     tags = "(array (string (string_content) @name) @reference.key)"
     config = TreeSitter::TagsConfiguration.new(JSON_GRAMMAR, tags, locals)
     config.tags(%({"a": ["a", "b"]})).map(&.name).should eq(["b"])
+  end
+
+  it "looks up locals from the innermost scope outward" do
+    locals = <<-SCM
+      ((object) @local.scope (#set! local.scope-inherits false))
+      (array) @local.scope
+      (pair key: (string (string_content) @local.definition))
+      (array (string (string_content) @local.definition))
+      SCM
+    tags = "(array (object (pair key: (string (string_content) @name))) @reference.key)"
+    config = TreeSitter::TagsConfiguration.new(JSON_GRAMMAR, tags, locals)
+    config.tags(%({"o": ["x", {"x": 1}]})).map(&.name).should eq([] of String)
+  end
+
+  it "strips documentation line by line" do
+    tags = <<-SCM
+      (
+        (comment)* @doc
+        .
+        (pair key: (string (string_content) @name)) @definition.key
+        (#strip! @doc "^//.*x")
+      )
+      SCM
+    config = TreeSitter::TagsConfiguration.new(JSON_GRAMMAR, tags)
+    config.tags(%({\n// ax\n// bx\n"a": 1})).first.docs.should eq("\n")
+  end
+
+  it "raises Error for an invalid #strip! regex" do
+    tags = %q<((comment)* @doc . (pair key: (string (string_content) @name)) @definition.key (#strip! @doc "("))>
+    expect_raises(TreeSitter::Error, "invalid #strip! regex") { TreeSitter::TagsConfiguration.new(JSON_GRAMMAR, tags) }
+  end
+
+  it "reports QueryError offsets in the tags query" do
+    error = expect_raises(TreeSitter::QueryError) do
+      TreeSitter::TagsConfiguration.new(JSON_GRAMMAR, "(nope) @name", "(object) @local.scope")
+    end
+    error.offset.should eq(1)
   end
 end

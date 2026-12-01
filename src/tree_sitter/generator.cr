@@ -757,17 +757,30 @@ module TreeSitter
       name.lchop("ts_").upcase
     end
 
+    # The shell script that compiles the scanner source `$1` to `$1.o` when the object is missing or older than the
+    # source or a header beside it (or in `tree_sitter/`), and prints the object for the linker. It prints nothing
+    # when compiling fails, so the compiler's error is the one reported. The linker splits the printed path on
+    # whitespace, so a path with whitespace is printed as a symlink under `$TMPDIR` instead.
+    private SCANNER_BUILD = <<-'SH'.gsub('\n', ' ')
+      s="$1"; d=$(dirname "$s"); o="$s.o";
+      [ -e "$o" ] && [ -z "$(find "$d" -maxdepth 2 \( -name "*.h" -o -path "$s" \) -newer "$o")" ]
+      || COMPILER -c -O2 -fPIC -I"$d" "$s" -o "$o" >&2 || exit 1;
+      case "$o" in *[[:space:]]*) l="${TMPDIR:-/tmp}/treesitter-scanner-$(printf %s "$o" | cksum | cut -d" " -f1).o";
+      ln -sf "$o" "$l"; o="$l";; esac; echo "$o"
+      SH
+
     # Writes a `lib Scanner` binding the external scanner *functions*, linked from an object compiled from the scanner
-    # source next to it when missing or older than the source.
+    # source next to it by `SCANNER_BUILD`.
     private def write_scanner(io : IO, functions : Array(String), path : String, name : String) : Nil
       scanner = @scanner || raise Error.new("the grammar has an external scanner: pass its scanner.c")
       source = Path.new(scanner).expand
       relative = source.relative_to(Path.new(path).expand.parent).to_s
       cpp = source.extension.in?(".cc", ".cpp", ".cxx")
       compiler = cpp ? "${CXX:-c++}" : "${CC:-cc} -std=c11"
-      command = "sh -c 's=$1; o=$1.o; [ $o -nt $s ] || #{compiler} -c -O2 -fPIC -I$(dirname $s) $s -o $o >&2; " \
-                "echo $o' sh \#{__DIR__}/#{relative}"
-      io << "    @[Link(ldflags: \"`" << command << "`" << (cpp ? " -lstdc++" : "") << "\")]\n"
+      script = SCANNER_BUILD.sub("COMPILER", compiler)
+      command = "sh -c '#{script}' sh \"\#{__DIR__}/#{relative}\""
+      io << "    @[Link(ldflags: \"`" << command.gsub('\\', "\\\\").gsub('"', "\\\"")
+      io << "`" << (cpp ? " -lstdc++" : "") << "\")]\n"
       io << "    lib Scanner\n"
       io << "      fun create = " << functions[0] << " : Void*\n"
       io << "      fun destroy = " << functions[1] << "(payload : Void*) : Void\n"

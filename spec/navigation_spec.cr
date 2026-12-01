@@ -24,6 +24,36 @@ describe TreeSitter::Parser do
     parser.parse(decoder: latin) { |byte, point| read.call(byte, point) }.root.to_s.should eq(expected)
   end
 
+  it "decodes each chunk with its own parse's decoder when the reader switches fibers" do
+    bytes = NAV_TEXT.to_slice
+    expected = TreeSitter::Parser.new(JSON_GRAMMAR).parse(NAV_TEXT).root.to_s
+    # Both readers yield to the other parse after every byte; only the custom decoder turns the 'x' digits back into '1'.
+    text = NAV_TEXT.gsub('1', 'x').to_slice
+    shifted = ->(chunk : Bytes) { {chunk[0] == 'x'.ord ? '1'.ord : chunk[0].to_i32, 1} }
+    done = Channel(String).new
+    spawn do
+      parser = TreeSitter::Parser.new(JSON_GRAMMAR)
+      done.send(parser.parse(decoder: shifted) { |byte, _| Fiber.yield; byte < text.size ? text[byte, 1] : Bytes.empty }.root.to_s)
+    end
+    spawn do
+      parser = TreeSitter::Parser.new(JSON_GRAMMAR)
+      done.send(parser.parse { |byte, _| Fiber.yield; byte < bytes.size ? bytes[byte, 1] : Bytes.empty }.root.to_s)
+    end
+    2.times { done.receive.should eq(expected) }
+  end
+
+  it "keeps the cancel callback alive while the parse collects garbage" do
+    parser = TreeSitter::Parser.new(JSON_GRAMMAR)
+    text = "[#{(1..2000).join(", ")}]".to_slice
+    seen = 0
+    tree = parser.parse(nil, cancel: ->(byte : Int32) { seen = byte; false }) do |byte, _|
+      GC.collect if byte % 512 == 0
+      byte < text.size ? text[byte, Math.min(64, text.size - byte)] : Bytes.empty
+    end
+    tree.should_not be_nil
+    seen.should be > 0
+  end
+
   it "logs parse and lex steps to a handler until removed" do
     parser = TreeSitter::Parser.new(JSON_GRAMMAR)
     kinds = Set(TreeSitter::Parser::LogType).new
@@ -208,5 +238,29 @@ describe TreeSitter::Language do
 
   it "reads the version of ABI 15 grammars" do
     SCANNED_GRAMMAR.version.should eq(SemanticVersion.new(0, 1, 0))
+  end
+
+  it "names the ERROR symbol and finds only whole names" do
+    error = JSON_GRAMMAR.symbol("ERROR").should_not be_nil
+    error.should eq(TreeSitter::Language::ERROR_SYMBOL)
+    JSON_GRAMMAR.symbol_name(error).should eq("ERROR")
+    ["E", "ERR", "", "end", "nope"].each { |name| JSON_GRAMMAR.symbol(name).should be_nil }
+    tree = TreeSitter::Parser.new(JSON_GRAMMAR).parse("[1 ?]")
+    node = tree.root.descendant(3, 4).should_not be_nil
+    until node.error?
+      node = node.parent.should_not be_nil
+    end
+    JSON_GRAMMAR.symbol_name(node.symbol).should eq("ERROR")
+  end
+
+  it "answers out-of-range symbols and states without reading past the tables" do
+    count = JSON_GRAMMAR.symbol_count
+    JSON_GRAMMAR.symbol_type(count + 10).should be_nil
+    JSON_GRAMMAR.symbol_type(-1).should be_nil
+    JSON_GRAMMAR.subtypes(5000).should be_empty
+    JSON_GRAMMAR.subtypes(-1).should be_empty
+    JSON_GRAMMAR.next_state(JSON_GRAMMAR.state_count, 1).should eq(0)
+    JSON_GRAMMAR.next_state(1, count + 10).should eq(0)
+    JSON_GRAMMAR.next_state(-1, -1).should eq(0)
   end
 end

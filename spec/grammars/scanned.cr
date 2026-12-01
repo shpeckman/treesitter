@@ -69,7 +69,7 @@ module TreeSitter::Grammars
       0, 1, 2, 3, 4
     )
 
-    @[Link(ldflags: "`sh -c 's=$1; o=$1.o; [ $o -nt $s ] || ${CC:-cc} -std=c11 -c -O2 -fPIC -I$(dirname $s) $s -o $o >&2; echo $o' sh #{__DIR__}/../fixtures/scanned/scanner.c`")]
+    @[Link(ldflags: "`sh -c 's=\"$1\"; d=$(dirname \"$s\"); o=\"$s.o\"; [ -e \"$o\" ] && [ -z \"$(find \"$d\" -maxdepth 2 \\( -name \"*.h\" -o -path \"$s\" \\) -newer \"$o\")\" ] || ${CC:-cc} -std=c11 -c -O2 -fPIC -I\"$d\" \"$s\" -o \"$o\" >&2 || exit 1; case \"$o\" in *[[:space:]]*) l=\"${TMPDIR:-/tmp}/treesitter-scanner-$(printf %s \"$o\" | cksum | cut -d\" \" -f1).o\"; ln -sf \"$o\" \"$l\"; o=\"$l\";; esac; echo \"$o\"' sh \"#{__DIR__}/../fixtures/scanned/scanner.c\"`")]
     lib Scanner
       fun create = tree_sitter_scanned_external_scanner_create : Void*
       fun destroy = tree_sitter_scanned_external_scanner_destroy(payload : Void*) : Void

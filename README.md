@@ -121,11 +121,11 @@ end
 | Method | Returns |
 |---|---|
 | `symbol_count`, `state_count`, `field_count` | Table sizes |
-| `symbol_name(id)`, `symbol_type(id)` | A symbol's name and `Language::SymbolType` (`Regular`, `Anonymous`, `Supertype`, `Auxiliary`) |
-| `symbol(name, named = true)` | The id of a node type, `nil` if unknown |
+| `symbol_name(id)`, `symbol_type(id)` | A symbol's name and `Language::SymbolType` (`Regular`, `Anonymous`, `Supertype`, `Auxiliary`), `nil` for an unknown id; `Language::ERROR_SYMBOL` (the symbol of `ERROR` nodes) is named `"ERROR"` |
+| `symbol(name, named = true)` | The id of a node type, `nil` if unknown; `"ERROR"` gives `Language::ERROR_SYMBOL` |
 | `field_id(name)`, `field_name(id)` | Field ids (from 1) and names |
-| `supertypes`, `subtypes(id)` | Supertype symbols and the symbols each one stands for |
-| `next_state(state, symbol)` | The parse state after *symbol* |
+| `supertypes`, `subtypes(id)` | Supertype symbols and the symbols each one stands for (empty for any other id) |
+| `next_state(state, symbol)` | The parse state after *symbol*, 0 for none or an unknown state or symbol |
 | `valid_symbols(state)` | Symbols that may come next, for completion or error messages: `language.valid_symbols(node.next_parse_state)` |
 | `version` | The grammar's `SemanticVersion` (ABI 15), `nil` when not given |
 
@@ -163,7 +163,7 @@ end
 | `property_predicates(i)` | The `#is?`/`#is-not?` tests of the pattern as `Query::PropertyPredicate` (`key`, `value`, `capture`, `positive`) |
 | `directives(i)` | Directives other than `#set!` (`#strip!`, `#select-adjacent!`, …) as `Query::Directive` (`name`, `captures`, `values`) |
 
-A query the grammar rejects raises `QueryError`, which carries its `kind` (`Syntax`, `NodeType`, `Field`, `Capture`, `Structure`, `Language`) and byte `offset`.
+A query the grammar rejects raises `QueryError`, which carries its `kind` (`Syntax`, `NodeType`, `Field`, `Capture`, `Structure`, `Language`) and byte `offset`. `HighlightConfiguration` and `TagsConfiguration` report the offset in the query text that holds the error.
 
 ### Predicates
 
@@ -209,9 +209,9 @@ end
 
 A node takes the highlight of the first pattern that captures it; captures starting with `_` are ignored.
 
-Locals: `@local.scope` opens a scope (`(#set! local.scope-inherits false)` hides the enclosing ones), `@local.definition` defines a name and `@local.reference` refers to one; a reference takes the highlight of its definition, and `(#is? local)` / `(#is-not? local)` restrict a pattern to nodes that are or are not such references.
+Locals: `@local.scope` opens a scope (`(#set! local.scope-inherits false)` hides the enclosing ones), `@local.definition` defines a name and `@local.reference` refers to one; a reference takes the highlight of its definition, and `(#is? local)` / `(#is-not? local)` restrict a pattern to nodes that are or are not local: definitions and references that resolve to a definition.
 
-Injections: `@injection.content` marks embedded text and `@injection.language` (or `(#set! injection.language "x")`) names its language, which the block maps to a configuration (`nil` skips it). `injection.include-children` keeps the content's children, `injection.combined` parses all matches of the pattern as one document, `injection.self` uses the current language and `injection.parent` the enclosing one. Injections nest up to `Highlighter::MAX_DEPTH` deep.
+Injections: `@injection.content` marks embedded text and `@injection.language` (or `(#set! injection.language "x")`) names its language, which the block maps to a configuration (`nil` skips it). `injection.include-children` keeps the content's children, `injection.combined` parses all matches of the pattern as one document, `injection.self` uses the current language and `injection.parent` the enclosing one. `(#offset! @injection.content start_row start_column end_row end_column)` moves the start and end of the injected text by those rows and columns, as in Neovim (`(#offset! @injection.content 0 3 0 0)` skips a `## ` comment marker). Injections nest up to `Highlighter::MAX_DEPTH` deep.
 
 ### Tags
 
@@ -226,7 +226,7 @@ config.tags(text).each do |tag|
 end
 ```
 
-`(#select-adjacent! @doc @name)` keeps the `@doc` nodes on the lines right above the name, `(#strip! @doc "^#\\s*")` removes the regex's matches from the documentation, and a match capturing `@ignore` is dropped. With locals, references to names defined in an enclosing `@local.scope` are not tagged.
+`(#select-adjacent! @doc @name)` keeps the `@doc` nodes on the lines right above the name, `(#strip! @doc "^#\\s*")` removes the regex's matches from the documentation (`^` and `$` match at each line, `.` does not cross lines; a regex that does not compile raises `Error` from `TagsConfiguration.new`), and a match capturing `@ignore` is dropped. With locals, references to names defined in an enclosing `@local.scope` are not tagged.
 
 ### Language configuration
 
@@ -282,11 +282,11 @@ Convert another grammar from its generated `parser.c` (ABI 14 or 15) with:
 crystal run src/generate.cr -- [--require PATH] [--module NAME] [--scanner PATH] path/to/parser.c output.cr
 ```
 
-The output defines `TreeSitter::Grammars::<Name>.language`; `--module` sets `<Name>` (default: the grammar name in CamelCase) and `--require` the path the output requires for this shard (default `treesitter`). A grammar with an external scanner needs `--scanner path/to/scanner.c` (`.cc` for C++): the output links the scanner, compiling it with `cc` (`CC`, or `c++`/`CXX`) next to the source when the program is built, so keep the source where it was given relative to the output. The converter exits with an error for an external scanner without `--scanner` or C it does not recognise.
+The output defines `TreeSitter::Grammars::<Name>.language`; `--module` sets `<Name>` (default: the grammar name in CamelCase) and `--require` the path the output requires for this shard (default `treesitter`). A grammar with an external scanner needs `--scanner path/to/scanner.c` (`.cc` for C++): the output links the scanner, compiling it with `cc` (`CC`, or `c++`/`CXX`) next to the source when the program is built and again whenever the source or a header beside it (or in `tree_sitter/`) is newer, so keep the source where it was given relative to the output. A compile error fails the build with the compiler's message. The converter exits with an error for an external scanner without `--scanner` or C it does not recognise.
 
 ### Typed nodes
 
-`crystal run src/node_types.cr -- [--require PATH] path/to/node-types.json Module::Name output.cr` writes a struct per named node type of a grammar's `node-types.json`, wrapping a `Node`: `TYPE`, `.from?(node)` (`nil` for another type), `node`, a method per field (the type, `nil` when optional, an `Array` when multiple; a required field missing raises `Error`) and `children` for the named children outside fields. Supertypes become union aliases, `AnyNode` is the union of all structs, and `Module::Name.wrap(node)` returns the struct for a node or the node itself for anonymous and unknown types.
+`crystal run src/node_types.cr -- [--require PATH] path/to/node-types.json Module::Name output.cr` writes a struct per named node type of a grammar's `node-types.json`, wrapping a `Node`: `TYPE`, `.from?(node)` (`nil` for another type), `node`, a method per field (the type, `nil` when optional, an `Array` when multiple; a required field missing raises `Error`) and `children` for the named children outside fields. Supertypes become union aliases, `AnyNode` is the union of all structs, node types whose names give the same constant get a numeric suffix (`_expression` and `expression` become `Expression` and `Expression2`), and `Module::Name.wrap(node)` returns the struct for a node or the node itself for anonymous and unknown types.
 
 ```crystal
 pair = Json::Pair.from?(node).not_nil!

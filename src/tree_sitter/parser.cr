@@ -32,6 +32,8 @@ module TreeSitter
 
     # Keeps the boxed handler the library holds alive.
     @logger_box = Pointer(Void).null
+    @reader_box = Pointer(Void).null
+    @cancel_box = Pointer(Void).null
 
     # The decoder of the parse running on this thread; set on each read so a decoder needs no payload.
     @[ThreadLocal]
@@ -92,11 +94,14 @@ module TreeSitter
     def parse(old_tree : Tree?, *, cancel : Int32 -> Bool, encoding : Encoding = Encoding::UTF8,
               &read : Int32, Point -> Bytes) : Tree?
       reader = Reader.new(read)
-      options = LibTreeSitter::ParseOptions.new(payload: Box.box(cancel),
+      # The C parser keeps the options in memory the GC does not scan; the ivar keeps the box alive meanwhile.
+      @cancel_box = box = Box.box(cancel)
+      options = LibTreeSitter::ParseOptions.new(payload: box,
         progress_callback: ->(state : LibTreeSitter::ParseState*) {
           Box(Int32 -> Bool).unbox(state.value.payload).call(state.value.current_byte_offset.to_i)
         })
       pointer = LibTreeSitter.ts_parser_parse_with_options(@pointer, old(old_tree), input(reader, encoding), options)
+      @cancel_box = Pointer(Void).null
       return Tree.new(pointer, @language) unless pointer.null?
       LibTreeSitter.ts_parser_reset(@pointer)
       nil
@@ -145,6 +150,8 @@ module TreeSitter
       else
         LibTreeSitter.ts_parser_set_logger(@pointer, LibTreeSitter::Logger.new)
         @logger_box = Pointer(Void).null
+    @reader_box = Pointer(Void).null
+    @cancel_box = Pointer(Void).null
       end
       handler
     end
@@ -178,7 +185,9 @@ module TreeSitter
     # A nil *encoding* selects the reader's decoder.
     private def input(reader : Reader, encoding : Encoding?) : LibTreeSitter::Input
       raw = encoding ? LibTreeSitter::InputEncoding.new(encoding.value) : LibTreeSitter::InputEncoding::Custom
-      LibTreeSitter::Input.new(payload: Box.box(reader), encoding: raw,
+      # Kept in an ivar: the C parser holds the payload where the GC does not look.
+      @reader_box = box = Box.box(reader)
+      LibTreeSitter::Input.new(payload: box, encoding: raw,
         decode: ->(bytes : UInt8*, length : UInt32, code_point : Int32*) {
           decoder = @@decoder
           return 0_u32 unless decoder
@@ -188,8 +197,9 @@ module TreeSitter
         },
         read: ->(payload : Void*, byte : UInt32, point : LibTreeSitter::Point, size : UInt32*) {
           source = Box(Reader).unbox(payload)
-          @@decoder = source.decoder
           chunk = source.call(byte.to_i, Point.of(point))
+          # Set after the read block, which may switch fibers, so the lexer decodes this chunk with its decoder.
+          @@decoder = source.decoder
           size.value = chunk.size.to_u32
           chunk.to_unsafe
         })

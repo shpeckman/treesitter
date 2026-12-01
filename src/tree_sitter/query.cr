@@ -78,6 +78,21 @@ module TreeSitter
       @directives = Array(Array(Directive)).new(@pattern_count) { |pattern| Predicate.directives(@pointer, pattern, @capture_names) }
     end
 
+    # :nodoc:
+    # Compiles *first* and *second* as one query, *first*'s patterns first, and returns it with the index of
+    # *second*'s first pattern. A `QueryError` offset counts from the start of the part holding the error.
+    def self.join(language : Language, first : String, second : String) : {Query, Int32}
+      boundary = first.bytesize + 1
+      query = begin
+        new(language, "#{first}\n#{second}")
+      rescue error : QueryError
+        raise error if error.offset < boundary
+        raise QueryError.new(error.offset - boundary, error.kind, second)
+      end
+      split = (0...query.pattern_count).find { |pattern| query.pattern_range(pattern).begin >= boundary }
+      {query, split || query.pattern_count}
+    end
+
     # Sets `#match_limit`; raises `ArgumentError` when *limit* is below 1.
     def match_limit=(limit : Int32?) : Int32?
       raise ArgumentError.new("match limit must be at least 1") if limit && limit < 1

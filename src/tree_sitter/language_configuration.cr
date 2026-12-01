@@ -52,8 +52,9 @@ module TreeSitter
     # Reads the grammars of `tree-sitter.json` text, resolving paths against *root*, the file's directory; raises
     # `Error` when it is not valid.
     def self.parse(json : String, root : String) : Array(LanguageConfiguration)
-      grammars = JSON.parse(json)["grammars"]?.try(&.as_a?) || raise Error.new("tree-sitter.json has no grammars")
+      grammars = JSON.parse(json).as_h["grammars"]?.try(&.as_a?) || raise Error.new("tree-sitter.json has no grammars")
       grammars.map do |grammar|
+        grammar = grammar.as_h
         name = grammar["name"]?.try(&.as_s?) || raise Error.new("tree-sitter.json grammar without a name")
         directory = File.expand_path(grammar["path"]?.try(&.as_s?) || ".", root)
         new(name, grammar["scope"]?.try(&.as_s?), directory,
@@ -96,7 +97,7 @@ module TreeSitter
     end
 
     # Given paths (a string or an array) or the default `queries/<kind>.scm` when that file exists.
-    private def self.paths(grammar : JSON::Any, kind : String, directory : String) : Array(String)
+    private def self.paths(grammar : Hash(String, JSON::Any), kind : String, directory : String) : Array(String)
       value = grammar[kind]?
       list = if value.nil?
                default = File.join(directory, "queries", "#{kind}.scm")
@@ -109,7 +110,7 @@ module TreeSitter
       list.map { |path| File.expand_path(path, directory) }
     end
 
-    private def self.regex(grammar : JSON::Any, key : String) : Regex?
+    private def self.regex(grammar : Hash(String, JSON::Any), key : String) : Regex?
       grammar[key]?.try(&.as_s?).try { |pattern| Regex.new(pattern) }
     rescue error : ArgumentError | Regex::Error
       raise Error.new("invalid #{key} in tree-sitter.json: #{error.message}")

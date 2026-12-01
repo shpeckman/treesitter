@@ -72,6 +72,9 @@ describe TreeSitter::LanguageConfiguration do
     expect_raises(TreeSitter::Error, "invalid content-regex") do
       TreeSitter::LanguageConfiguration.parse(%q<{"grammars": [{"name": "x", "content-regex": "("}]}>, "/")
     end
+    [%q<{"grammars": ["ruby"]}>, "[1]", %q<{"grammars": {"name": "x"}}>].each do |json|
+      expect_raises(TreeSitter::Error) { TreeSitter::LanguageConfiguration.parse(json, "/") }
+    end
   end
 end
 
@@ -133,5 +136,21 @@ describe TreeSitter::NodeTypes do
     expect_raises(TreeSitter::Error, "invalid node-types.json") do
       TreeSitter::NodeTypes.generate("{}", IO::Memory.new, module_name: "X")
     end
+    ["[1]", %q<[{"type": "a", "named": true, "fields": {"f": 1}}]>,
+     %q<[{"type": "a", "named": true, "subtypes": [1]}]>].each do |json|
+      expect_raises(TreeSitter::Error, "invalid node-types.json") do
+        TreeSitter::NodeTypes.generate(json, IO::Memory.new, module_name: "X")
+      end
+    end
+  end
+
+  it "gives node types with the same constant name distinct structs" do
+    json = %q<[{"type": "_expression", "named": true, "subtypes": [{"type": "expression", "named": true}]},
+               {"type": "expression", "named": true}, {"type": "any_node", "named": true}]>
+    output = IO::Memory.new
+    TreeSitter::NodeTypes.generate(json, output, module_name: "X")
+    output.to_s.should contain("alias Expression = Expression2")
+    output.to_s.should contain("struct Expression2")
+    output.to_s.should contain("struct AnyNode2")
   end
 end

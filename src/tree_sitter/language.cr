@@ -102,22 +102,28 @@ module TreeSitter
       LibTreeSitter.ts_language_field_count(@pointer).to_i
     end
 
-    # The node type name of *symbol* (`Node#symbol`), `nil` when out of range.
+    # The symbol of `ERROR` nodes.
+    ERROR_SYMBOL = 65535
+
+    # The node type name of *symbol* (`Node#symbol`; `"ERROR"` for `ERROR_SYMBOL`), `nil` when out of range.
     def symbol_name(symbol : Int32) : String?
-      return nil unless 0 <= symbol < symbol_count
+      return nil unless symbol?(symbol)
       pointer = LibTreeSitter.ts_language_symbol_name(@pointer, symbol.to_u16)
       pointer.null? ? nil : String.new(pointer)
     end
 
-    # The kind of *symbol*.
-    def symbol_type(symbol : Int32) : SymbolType
+    # The kind of *symbol*, `nil` when out of range.
+    def symbol_type(symbol : Int32) : SymbolType?
+      return nil unless symbol?(symbol)
       SymbolType.new(LibTreeSitter.ts_language_symbol_type(@pointer, symbol.to_u16).value)
     end
 
     # The symbol of the node type *name*, named or anonymous as *named* says; `nil` when the grammar has none.
+    # `"ERROR"` gives `ERROR_SYMBOL`.
     def symbol(name : String, named : Bool = true) : Int32?
+      return ERROR_SYMBOL if name == "ERROR"
       symbol = LibTreeSitter.ts_language_symbol_for_name(@pointer, name, name.bytesize.to_u32, named).to_i
-      symbol == 0 && name != "end" ? nil : symbol
+      symbol == 0 || symbol == ERROR_SYMBOL ? nil : symbol
     end
 
     # The id of field *name*, `nil` when the grammar has no such field.
@@ -140,15 +146,18 @@ module TreeSitter
       symbols(pointer, count)
     end
 
-    # The symbols grouped under *supertype* (ABI 15).
+    # The symbols grouped under *supertype* (ABI 15); empty when it is not a supertype.
     def subtypes(supertype : Int32) : Array(Int32)
+      return [] of Int32 unless 0 <= supertype < symbol_count
       count = 0_u32
       pointer = LibTreeSitter.ts_language_subtypes(@pointer, supertype.to_u16, pointerof(count))
       symbols(pointer, count)
     end
 
-    # The parse state after *state* reads *symbol*, as in `Node#parse_state` and `Node#next_parse_state`.
+    # The parse state after *state* reads *symbol*, as in `Node#parse_state` and `Node#next_parse_state`; 0 when
+    # there is none or either is out of range.
     def next_state(state : Int32, symbol : Int32) : Int32
+      return 0 unless 0 <= state < state_count && symbol?(symbol)
       LibTreeSitter.ts_language_next_state(@pointer, state.to_u16, symbol.to_u16).to_i
     end
 
@@ -174,6 +183,11 @@ module TreeSitter
     # :nodoc:
     def to_unsafe : Void*
       @pointer
+    end
+
+    # Whether *symbol* is one of the grammar's symbols or a builtin error symbol (65534 is `_ERROR`).
+    private def symbol?(symbol : Int32) : Bool
+      0 <= symbol < symbol_count || symbol == ERROR_SYMBOL || symbol == ERROR_SYMBOL - 1
     end
 
     private def symbols(pointer : UInt16*, count : UInt32) : Array(Int32)

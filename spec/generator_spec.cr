@@ -1,6 +1,7 @@
 # spec/generator_spec.cr
 
 require "./spec_helper"
+require "file_utils"
 require "../src/tree_sitter/generator"
 require "./grammars/json"
 require "./grammars/scanned"
@@ -98,7 +99,44 @@ describe TreeSitter::Generator do
     output = IO::Memory.new
     TreeSitter::Generator.generate(source, output, path: "/tmp/out/scanned.cr", scanner: "/tmp/src/scanner.cc")
     output.to_s.should contain("${CXX:-c++} -c")
-    output.to_s.should contain("\#{__DIR__}/../src/scanner.cc` -lstdc++")
+    output.to_s.should contain(%(\\"\#{__DIR__}/../src/scanner.cc\\"` -lstdc++))
+  end
+
+  it "builds the scanner from a directory with spaces and reports compile errors" do
+    dir = File.join(Dir.tempdir, "ts scanner #{Random.rand(1_000_000)}")
+    Dir.mkdir_p(File.join(dir, "tree_sitter"))
+    begin
+      source = File.read(File.join(TreeSitter::Fixture::SOURCES, "scanned", "parser.c"))
+      scanner = File.join(dir, "scanner.c")
+      File.copy(File.join(TreeSitter::Fixture::SOURCES, "scanned", "scanner.c"), scanner)
+      Dir.glob(File.join(TreeSitter::Fixture::SOURCES, "scanned", "tree_sitter", "*.h")) do |header|
+        File.copy(header, File.join(dir, "tree_sitter", File.basename(header)))
+      end
+      output = IO::Memory.new
+      TreeSitter::Generator.generate(source, output, path: File.join(dir, "scanned.cr"), scanner: scanner)
+      command = output.to_s[/`(sh -c .*)`/, 1].gsub("\\\"", "\"").gsub("\\\\", "\\")
+        .gsub("\#{__DIR__}", dir)
+      run = ->{
+        printed = IO::Memory.new
+        status = Process.run(command, shell: true, output: printed, error: Process::Redirect::Close)
+        {status.success?, printed.to_s.strip}
+      }
+      ok, object = run.call
+      ok.should be_true
+      object.should_not contain(' ')
+      File.exists?(object).should be_true
+      built = File.info(scanner + ".o").modification_time
+      run.call[0].should be_true
+      File.info(scanner + ".o").modification_time.should eq(built)
+      File.touch(File.join(dir, "tree_sitter", "parser.h"), built + 1.second)
+      run.call[0].should be_true
+      File.info(scanner + ".o").modification_time.should be > built
+      File.write(scanner, "this is not C")
+      File.touch(scanner, built + 2.seconds)
+      run.call.should eq({false, ""})
+    ensure
+      FileUtils.rm_rf(dir)
+    end
   end
 
   it "rejects source without a language" do
