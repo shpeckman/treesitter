@@ -33,6 +33,38 @@ crystal run src/generate.cr -- [--require PATH] [--module NAME] parser.c out.cr
 The output defines `TreeSitter::Grammars::<Name>.language`. `--require`
 (default `treesitter`) is the path the output requires for this shard.
 
+## Installing grammars
+
+`tools/grammars.yml` is the grammar registry; `tools/grammars.sh` builds its
+entries into `~/.local/lib/libtree-sitter-<name>.so` (found by
+`Language.load(name)`) and copies queries to
+`${XDG_DATA_HOME:-~/.local/share}/tree-sitter/queries/<name>/`.
+
+```sh
+tools/grammars.sh install [NAME...]   # all, or NAME plus its `requires`
+tools/grammars.sh list [NAME...]      # NAME REGISTRY INSTALLED STATUS
+tools/grammars.sh -f -j 2 install X   # force rebuild, 2 parallel builds
+tools/grammars.sh -r other.yml list   # another registry
+```
+
+- Needs Linux, bash 4.3+, git, cc, c++, nm, flock and mikefarah/yq v4 (the
+  Python `yq` is rejected); `generate: true` entries also need `npx`.
+- Entry keys: `url`, `revision` (commit or tag), `location` (dir holding
+  `src/`), `generate`, `queries` (dir in the grammar repo), `requires`.
+  An entry without `url` installs queries only. Without `queries`, an
+  entry takes `<queries.path>/<name>` from the shared `queries` source
+  (nvim-treesitter) or keeps its installed queries.
+- The entry name must match the library's `tree_sitter_<name>` function
+  (case matters: `COBOL`); the build fails otherwise.
+- `install` skips grammars whose state file
+  (`${XDG_STATE_HOME:-~/.local/state}/treesitter/<name>`, "grammar-rev
+  query-rev") matches the registry; `-f` rebuilds. Exit status is 1 when
+  any build fails; the end of each failed build log is printed.
+- nvim-treesitter queries use `#lua-match?`, `#set!` and `; inherits:`.
+- Default `-j` is the CPU count capped at one job per 3 GiB of
+  `MemAvailable`; a large `parser.c` takes up to 3 GiB to compile, so a
+  higher `-j` can exhaust memory.
+
 ## Gotchas
 
 - Offsets are UTF-8 byte offsets. A `Point` is a zero-based row and a byte

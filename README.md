@@ -6,7 +6,7 @@ Crystal bindings to the [Tree-sitter](https://tree-sitter.github.io) C library: 
 
 - Crystal 1.21 or newer
 - libtree-sitter 0.25 or newer, found through `pkg-config` (Fedora: `tree-sitter-devel`; or build it from [the repository](https://github.com/tree-sitter/tree-sitter) with `make && sudo make install`)
-- Grammars as shared libraries, for example the ones nvim-treesitter installs, or built with `tree-sitter build`
+- Grammars as shared libraries, for example built by `tools/grammars.sh` (see [Grammar registry](#grammar-registry)), installed by nvim-treesitter, or built with `tree-sitter build`
 
 ## Installation
 
@@ -170,6 +170,49 @@ crystal run src/generate.cr -- [--require PATH] [--module NAME] path/to/parser.c
 ```
 
 The output defines `TreeSitter::Grammars::<Name>.language`; `--module` sets `<Name>` (default: the grammar name in CamelCase) and `--require` the path the output requires for this shard (default `treesitter`). The converter exits with an error for grammars with an external scanner or C it does not recognise.
+
+## Grammar registry
+
+`tools/grammars.yml` lists every grammar with the source it is built from and where its queries come from. `tools/grammars.sh` builds them into `~/.local/lib/libtree-sitter-<name>.so`, where `Language.load(name)` finds them, and copies their queries into `${XDG_DATA_HOME:-~/.local/share}/tree-sitter/queries/<name>/`:
+
+```sh
+tools/grammars.sh install                 # every grammar in the registry
+tools/grammars.sh install rust tsx        # these, plus the entries they require
+tools/grammars.sh --force install json    # rebuild even when current
+tools/grammars.sh list                    # registry revision, installed revision, status
+```
+
+Options: `-j N` builds N grammars in parallel (default: the number of CPUs, at most one per 3 GiB of available memory, because compiling a large grammar takes up to 3 GiB), `-r FILE` reads another registry. A grammar is current when its installed library and queries were built from the revisions the registry names now; `install` skips current grammars. Each library replaces the old one by rename, so running programs keep the copy they loaded. A failed grammar leaves its installed files alone; the command lists failures with the end of their build log and exits nonzero.
+
+Requires Linux, bash 4.3+, git, `cc`/`c++`, `nm`, `flock` and [mikefarah/yq](https://github.com/mikefarah/yq) v4; entries with `generate: true` also need `npx` (Node.js). Fetched repositories are cached in `${XDG_CACHE_HOME:-~/.cache}/treesitter/git`, and installed revisions are recorded in `${XDG_STATE_HOME:-~/.local/state}/treesitter/<name>`. Git credentials apply, so private repositories work.
+
+The registry format:
+
+```yaml
+cli: 0.25.10      # tree-sitter-cli version that generates parsers for `generate: true` entries
+abi: 15           # ABI those parsers are generated for
+queries:          # shared query source: <path>/<name> holds the queries of entry <name>
+  url: https://github.com/nvim-treesitter/nvim-treesitter
+  revision: d3b72927d068ca6d30a7e2abf2eea660a14414a9
+  path: runtime/queries
+grammars:
+  tsx:
+    url: https://github.com/tree-sitter/tree-sitter-typescript   # git repository
+    revision: 75b3874edb2dc714fb1fd77a32013d0f8699989f           # commit or tag
+    location: tsx                   # directory holding src/, when not the repository root
+    requires: [ecma, jsx, typescript]   # entries installed along with this one
+  crystal_doc:
+    url: https://github.com/shpeckman/tree-sitter-crystal-doc
+    revision: f6f4081a20978e266c52116e7ecf4bd0eb57b8c7
+    queries: queries                # take queries from this directory of the grammar's repository
+  teal:
+    url: https://github.com/euclidianAce/tree-sitter-teal
+    revision: ac6b42ffb23d5d52b582c02508dd3524ac0ba3df
+    generate: true                  # src/parser.c is not committed; generate it first
+  ecma: {}                          # queries only: other entries inherit from them
+```
+
+The entry name is the grammar's name: the library defines `tree_sitter_<name>`. Each library is built from `src/parser.c` and `src/scanner.c` or `src/scanner.cc`. Entries without `queries` take theirs from the shared source when it has a `<name>` directory, and otherwise keep whatever queries are installed. Entries from nvim-treesitter use its queries, which contain nvim-specific predicates (`#lua-match?`, `#set!`) and `; inherits:` lines.
 
 ## Spec fixture
 
