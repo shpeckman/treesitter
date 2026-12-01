@@ -2,8 +2,10 @@
 
 Crystal bindings to libtree-sitter (namespace `TreeSitter`): grammars loaded
 from shared libraries at run time, incremental parsing, syntax nodes and
-queries with the common predicates. Crystal >= 1.21, libtree-sitter >= 0.25
-found through `pkg-config`. No query-file discovery: callers load `.scm` text
+queries with the common predicates. Crystal >= 1.21 and a C compiler (`cc`,
+or `CC`): the Tree-sitter runtime v0.25.2 is vendored in `ext/tree-sitter`
+and compiled to `ext/tree-sitter.o` when a program links it; no system
+libtree-sitter is used. No query-file discovery: callers load `.scm` text
 themselves. The full API is in `README.md`.
 
 ## Install and require
@@ -24,7 +26,7 @@ require "treesitter/grammars/tree"        # tree grammar in pure Crystal
 `TreeSitter::Grammars::CrystalDoc.language` returns the `crystal_doc`
 grammar (Crystal doc-comment markup; root node `document`) and
 `TreeSitter::Grammars::Tree.language` the `tree` grammar (directory-tree
-listings), without a C compiler or `.so`.
+listings), without a grammar `.so`.
 
 Convert a grammar's generated `parser.c` to Crystal:
 

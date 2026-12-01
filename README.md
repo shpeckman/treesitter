@@ -5,7 +5,7 @@ Crystal bindings to the [Tree-sitter](https://tree-sitter.github.io) C library: 
 ## Requirements
 
 - Crystal 1.21 or newer
-- libtree-sitter 0.25 or newer, found through `pkg-config` (Fedora: `tree-sitter-devel`; or build it from [the repository](https://github.com/tree-sitter/tree-sitter) with `make && sudo make install`)
+- A C compiler (`cc`, or `CC`): the Tree-sitter runtime (v0.25.2) is vendored in `ext/tree-sitter` and compiled on the first build that links it
 - Grammars as shared libraries, for example built by `tools/grammars.sh` (see [Grammar registry](#grammar-registry)), installed by nvim-treesitter, or built with `tree-sitter build`
 
 ## Installation
@@ -144,7 +144,7 @@ one): `(#set! injection.language "lua")` gives `{"injection.language" => "lua"}`
 
 ### Grammars in Crystal
 
-`grammars/` holds grammars converted to Crystal, so no C compiler or shared library is needed, each next to the `grammar.js` it was generated from and its `queries/`:
+`grammars/` holds grammars converted to Crystal, so no shared library is needed, each next to the `grammar.js` it was generated from and its `queries/`:
 
 | Require | Language | Grammar repository |
 |---|---|---|
@@ -241,4 +241,4 @@ crystal run src/generate.cr -- --require ../../src/treesitter spec/fixtures/tree
 
 ## License
 
-MIT. The bundled JSON grammar keeps its own MIT license in `spec/fixtures/json/LICENSE`.
+MIT. The vendored Tree-sitter runtime keeps its MIT license in `ext/tree-sitter/LICENSE` (its Unicode headers: `ext/tree-sitter/src/unicode/LICENSE`). The bundled JSON grammar keeps its own MIT license in `spec/fixtures/json/LICENSE`.

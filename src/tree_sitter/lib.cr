@@ -1,7 +1,7 @@
 # src/tree_sitter/lib.cr
 
 # :nodoc:
-@[Link("tree-sitter")]
+@[Link(ldflags: "`sh #{__DIR__}/../../ext/build.sh`")]
 lib LibTreeSitter
   struct Point
     row    : UInt32
