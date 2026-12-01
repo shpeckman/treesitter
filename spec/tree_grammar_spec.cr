@@ -1,7 +1,5 @@
 require "./spec_helper"
 
-TREE_GRAMMAR = TreeSitter::Fixture.language("tree")
-
 describe "tree grammar" do
   it "parses entries, guides, paths, and descriptions" do
     text = ".\n├─╴src/\n│  ├─╴apprt.cr                  entry point\n╰─╴test/"
