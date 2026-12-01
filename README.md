@@ -154,7 +154,14 @@ tree = parser.parse("Returns the *name*.\n")
 tree.root.type # => "document"
 ```
 
-`TreeSitter::Grammars::CrystalDoc.language` builds the grammar on first call and returns the same `Language` afterwards. Parse trees match those of the C grammar node for node.
+`TreeSitter::Grammars::CrystalDoc.language` builds the grammar on first call and returns the same `Language` afterwards. Parse trees match those of the C grammar node for node. Its specs check it against the expected trees of the grammar's corpus in `grammars/crystal-doc/test/corpus`.
+
+The C source stays in the tree-sitter-crystal-doc repository. After the grammar changes there, copy its `test/corpus` into `grammars/crystal-doc/test/` and regenerate:
+
+```sh
+crystal run src/generate.cr -- --require ../../src/treesitter \
+  path/to/tree-sitter-crystal-doc/src/parser.c grammars/crystal-doc/crystal-doc.cr
+```
 
 Convert another grammar from its generated `parser.c` (ABI 14 or 15, no external scanner) with:
 
