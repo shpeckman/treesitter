@@ -15,24 +15,33 @@ module TreeSitter
       OneLine
     end
 
-    # Predicate name → {test, negated, Lua pattern}. Directives and unknown names are absent, so they are skipped.
+    # Predicate name → {test, negated, Lua pattern, any node}. Directives and unknown names are absent, so they are
+    # skipped. A quantified capture passes when all of its nodes pass, or with an `any-` name when one of them does.
     TESTS = {
-      "eq?"            => {Test::Eq, false, false},
-      "not-eq?"        => {Test::Eq, true, false},
-      "match?"         => {Test::Match, false, false},
-      "not-match?"     => {Test::Match, true, false},
-      "vim-match?"     => {Test::Match, false, false},
-      "not-vim-match?" => {Test::Match, true, false},
-      "lua-match?"     => {Test::Match, false, true},
-      "not-lua-match?" => {Test::Match, true, true},
-      "any-of?"        => {Test::AnyOf, false, false},
-      "not-any-of?"    => {Test::AnyOf, true, false},
-      "kind-eq?"       => {Test::Kind, false, false},
-      "not-kind-eq?"   => {Test::Kind, true, false},
-      "same-line?"     => {Test::SameLine, false, false},
-      "not-same-line?" => {Test::SameLine, true, false},
-      "one-line?"      => {Test::OneLine, false, false},
-      "not-one-line?"  => {Test::OneLine, true, false},
+      "eq?"                => {Test::Eq, false, false, false},
+      "not-eq?"            => {Test::Eq, true, false, false},
+      "any-eq?"            => {Test::Eq, false, false, true},
+      "any-not-eq?"        => {Test::Eq, true, false, true},
+      "match?"             => {Test::Match, false, false, false},
+      "not-match?"         => {Test::Match, true, false, false},
+      "any-match?"         => {Test::Match, false, false, true},
+      "any-not-match?"     => {Test::Match, true, false, true},
+      "vim-match?"         => {Test::Match, false, false, false},
+      "not-vim-match?"     => {Test::Match, true, false, false},
+      "any-vim-match?"     => {Test::Match, false, false, true},
+      "any-not-vim-match?" => {Test::Match, true, false, true},
+      "lua-match?"         => {Test::Match, false, true, false},
+      "not-lua-match?"     => {Test::Match, true, true, false},
+      "any-lua-match?"     => {Test::Match, false, true, true},
+      "any-not-lua-match?" => {Test::Match, true, true, true},
+      "any-of?"            => {Test::AnyOf, false, false, false},
+      "not-any-of?"        => {Test::AnyOf, true, false, false},
+      "kind-eq?"           => {Test::Kind, false, false, false},
+      "not-kind-eq?"       => {Test::Kind, true, false, false},
+      "same-line?"         => {Test::SameLine, false, false, false},
+      "not-same-line?"     => {Test::SameLine, true, false, false},
+      "one-line?"          => {Test::OneLine, false, false, false},
+      "not-one-line?"      => {Test::OneLine, true, false, false},
     }
 
     # Lua class letter → regular expression range; the uppercase letter negates it.
@@ -51,13 +60,15 @@ module TreeSitter
 
     getter test : Test
     getter? negated : Bool
+    # Whether one node of a quantified capture passing is enough.
+    getter? any : Bool
     getter capture : Int32
     # Capture id compared against, for `#eq?` between two captures.
     getter other : Int32?
     getter values : Array(String)
     getter regex : Regex?
 
-    def initialize(@test : Test, @negated : Bool, @capture : Int32, @other : Int32?, @values : Array(String), @regex : Regex?)
+    def initialize(@test : Test, @negated : Bool, @any : Bool, @capture : Int32, @other : Int32?, @values : Array(String), @regex : Regex?)
     end
 
     SET = "set!"
@@ -125,10 +136,30 @@ module TreeSitter
       end
     end
 
-    # A capture absent from the match passes.
+    # A capture absent from the match passes. Two-capture tests pair the nodes of both captures in order.
     def satisfied?(captures : Slice(LibTreeSitter::QueryCapture), tree : Tree, source : Source) : Bool
-      node = node_of(@capture, captures, tree) || return true
-      other = @other.try { |id| node_of(id, captures, tree) || return true }
+      if id = @other
+        firsts = nodes_of(@capture, captures, tree)
+        seconds = nodes_of(id, captures, tree)
+        return true if firsts.empty? || seconds.empty?
+        Math.min(firsts.size, seconds.size).times do |index|
+          passed = check(firsts[index], seconds[index], source)
+          return passed if passed == @any
+        end
+        !@any && firsts.size == seconds.size
+      else
+        seen = false
+        captures.each do |entry|
+          next unless entry.index == @capture
+          seen = true
+          passed = check(Node.new(entry.node, tree), nil, source)
+          return passed if passed == @any
+        end
+        !(seen && @any)
+      end
+    end
+
+    private def check(node : Node, other : Node?, source : Source) : Bool
       result = case @test
                in .eq?
                  expected = other ? text_of(other, source) : @values.first? || return true
@@ -144,14 +175,11 @@ module TreeSitter
                in .one_line?
                  node.start_point.row == node.end_point.row
                end
-      @negated ? !result : result
+      result != @negated
     end
 
-    private def node_of(capture : Int32, captures : Slice(LibTreeSitter::QueryCapture), tree : Tree) : Node?
-      captures.each do |entry|
-        return Node.new(entry.node, tree) if entry.index == capture
-      end
-      nil
+    private def nodes_of(capture : Int32, captures : Slice(LibTreeSitter::QueryCapture), tree : Tree) : Array(Node)
+      captures.compact_map { |entry| Node.new(entry.node, tree) if entry.index == capture }
     end
 
     private def text_of(node : Node, source : Source) : String
@@ -161,7 +189,7 @@ module TreeSitter
     private def self.build(query : Void*, group : Array(LibTreeSitter::QueryPredicateStep)) : Predicate?
       head = group.first? || return nil
       return nil unless head.step_type.string?
-      test, negated, lua = TESTS[string(query, head.value_id)]? || return nil
+      test, negated, lua, any = TESTS[string(query, head.value_id)]? || return nil
       target = group[1]? || return nil
       return nil unless target.step_type.capture?
       rest = group[2..]? || [] of LibTreeSitter::QueryPredicateStep
@@ -172,7 +200,7 @@ module TreeSitter
         source = values.first? || return nil
         regex = Regex.new(lua ? lua(source) : source) rescue return nil
       end
-      new(test, negated, target.value_id.to_i, other, values, regex)
+      new(test, negated, any, target.value_id.to_i, other, values, regex)
     end
 
     private def self.string(query : Void*, id : UInt32) : String

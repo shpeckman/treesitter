@@ -311,6 +311,30 @@ describe TreeSitter::Query do
     found["tagged"].size.should eq(4)
   end
 
+  it "tests every node of a quantified capture, or any one with any- predicates" do
+    query = TreeSitter::Query.new(JSON_GRAMMAR, <<-SCM)
+      ((document (string)+ @all) (#match? @all "x"))
+      ((document (string)+ @some) (#any-match? @some "y"))
+      ((document (string)+ @none) (#not-match? @none "x"))
+      ((document (string)+ @differ) (#any-not-eq? @differ "\\"x1\\""))
+      ((document (string)+ @same) (#any-eq? @same "\\"x2\\""))
+      SCM
+    found = Hash(String, Array(String)).new { |hash, key| hash[key] = [] of String }
+    [%("x1" "x2"), %("x1" "y")].each do |text|
+      root = TreeSitter::Parser.new(JSON_GRAMMAR).parse(text).root
+      query.each_match(root, text) do |match|
+        match.captures.each do |capture|
+          found[capture.name] << text.byte_slice(capture.node.start_byte, capture.node.end_byte - capture.node.start_byte)
+        end
+      end
+    end
+    found["all"].should eq([%("x1"), %("x2")])
+    found["some"].should eq([%("x1"), %("y")])
+    found["none"]?.should be_nil
+    found["differ"].should eq([%("x1"), %("x2"), %("x1"), %("y")])
+    found["same"].should eq([%("x1"), %("x2")])
+  end
+
   it "applies the Helix node predicates" do
     text = %({"a": [1,\n2], "b": [3, 4]})
     root = TreeSitter::Parser.new(JSON_GRAMMAR).parse(text).root

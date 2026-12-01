@@ -103,7 +103,9 @@ tools/grammars.sh -r other.yml list   # another registry
   right after the run.
 - Predicates supported: `eq?`, `match?`/`vim-match?` (PCRE), `lua-match?`,
   `any-of?`, Helix's `kind-eq?` (node type), `same-line?` (start rows) and
-  `one-line?`, and their `not-` forms. A capture missing from the match
+  `one-line?`, and their `not-` forms. A quantified capture passes when all
+  its nodes pass; `any-eq?`, `any-match?`, `any-vim-match?`, `any-lua-match?`
+  (and `any-not-…`) pass when one does. A capture missing from the match
   passes.
   Directives (`#set!`, `#make-range!`), unknown predicates and a `#match?`
   whose expression does not compile are skipped, as if absent.

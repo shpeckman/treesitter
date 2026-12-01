@@ -136,7 +136,7 @@ Helix's node predicates test the captured nodes instead of their text:
 | `#same-line? @a @b`   | Both nodes start on the same row         |
 | `#one-line? @a`       | The node starts and ends on the same row |
 
-Each predicate has a `not-` form (`#not-eq?`, …). A capture missing from the match passes. Directives (`#set!`, `#make-range!`), unknown predicates and a `#match?` whose expression does not compile are skipped, so the match is reported as if they were absent.
+Each predicate has a `not-` form (`#not-eq?`, …). A quantified capture (`(string)+ @a`) passes when every one of its nodes passes; the `any-` forms of the text predicates (`#any-eq?`, `#any-not-eq?`, `#any-match?`, `#any-lua-match?`, …) pass when one node does. A capture missing from the match passes. Directives (`#set!`, `#make-range!`), unknown predicates and a `#match?` whose expression does not compile are skipped, so the match is reported as if they were absent.
 
 `query.properties(pattern)` holds the `#set!` directives of a pattern as key → value (`""` when a key is set without
 one): `(#set! injection.language "lua")` gives `{"injection.language" => "lua"}`. Read it with `match.pattern` or
