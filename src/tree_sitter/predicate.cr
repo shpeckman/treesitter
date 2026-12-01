@@ -92,6 +92,40 @@ module TreeSitter
       found
     end
 
+    # `#is?`/`#is-not?` groups: an optional capture, a key and an optional value.
+    def self.property_predicates(query : Void*, pattern : Int32, names : Array(String)) : Array(Query::PropertyPredicate)
+      found = [] of Query::PropertyPredicate
+      each_group(query, pattern) do |group|
+        head = group.first? || next
+        next unless head.step_type.string?
+        positive = case string(query, head.value_id)
+                   when "is?"     then true
+                   when "is-not?" then false
+                   else                next
+                   end
+        capture = group[1..].find(&.step_type.capture?).try { |step| names[step.value_id] }
+        words = group[1..].select(&.step_type.string?).map { |step| string(query, step.value_id) }
+        key = words.first? || next
+        found << Query::PropertyPredicate.new(key, words[1]?, capture, positive)
+      end
+      found
+    end
+
+    # Groups whose name ends in `!`, except `#set!`.
+    def self.directives(query : Void*, pattern : Int32, names : Array(String)) : Array(Query::Directive)
+      found = [] of Query::Directive
+      each_group(query, pattern) do |group|
+        head = group.first? || next
+        next unless head.step_type.string?
+        name = string(query, head.value_id)
+        next unless name.ends_with?('!') && name != SET
+        captures = group[1..].select(&.step_type.capture?).map { |step| names[step.value_id] }
+        values = group[1..].select(&.step_type.string?).map { |step| string(query, step.value_id) }
+        found << Query::Directive.new(name, captures, values)
+      end
+      found
+    end
+
     private def self.each_group(query : Void*, pattern : Int32, & : Array(LibTreeSitter::QueryPredicateStep) ->) : Nil
       count = 0_u32
       steps = LibTreeSitter.ts_query_predicates_for_pattern(query, pattern.to_u32, pointerof(count))

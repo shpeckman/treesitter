@@ -202,6 +202,115 @@ module TreeSitter
       wrap(LibTreeSitter.ts_node_first_named_child_for_byte(@raw, byte.to_u32))
     end
 
+    # The node type before aliasing: the grammar rule's own name.
+    def grammar_type : String
+      String.new(LibTreeSitter.ts_node_grammar_type(@raw))
+    end
+
+    # The node type's symbol in its `Language` (`Language#symbol_name`).
+    def symbol : Int32
+      LibTreeSitter.ts_node_symbol(@raw).to_i
+    end
+
+    # The symbol before aliasing, matching `#grammar_type`.
+    def grammar_symbol : Int32
+      LibTreeSitter.ts_node_grammar_symbol(@raw).to_i
+    end
+
+    # The grammar of the node's tree.
+    def language : Language
+      @tree.language
+    end
+
+    # Whether the node was changed by `Tree#edit` since the tree was parsed.
+    def has_changes? : Bool
+      LibTreeSitter.ts_node_has_changes(@raw)
+    end
+
+    # The parse state before this node, for `Language#valid_symbols`.
+    def parse_state : Int32
+      LibTreeSitter.ts_node_parse_state(@raw).to_i
+    end
+
+    # The parse state after this node.
+    def next_parse_state : Int32
+      LibTreeSitter.ts_node_next_parse_state(@raw).to_i
+    end
+
+    # Number of nodes in this subtree, this one included.
+    def descendant_count : Int32
+      LibTreeSitter.ts_node_descendant_count(@raw).to_i
+    end
+
+    # The child of this node that is or contains *descendant*.
+    def child_with_descendant(descendant : Node) : Node?
+      wrap(LibTreeSitter.ts_node_child_with_descendant(@raw, descendant.to_unsafe))
+    end
+
+    # The child in field *id* (`Language#field_id`), faster than by name in a loop.
+    def field(id : Int32) : Node?
+      wrap(LibTreeSitter.ts_node_child_by_field_id(@raw, id.to_u16))
+    end
+
+    # Every child in the grammar field *name*, for repeated fields.
+    def fields(name : String) : Array(Node)
+      found = [] of Node
+      with_cursor do |cursor|
+        break unless LibTreeSitter.ts_tree_cursor_goto_first_child(cursor)
+        loop do
+          field = LibTreeSitter.ts_tree_cursor_current_field_name(cursor)
+          found << node_at(cursor) if !field.null? && LibC.strcmp(field, name) == 0
+          break unless LibTreeSitter.ts_tree_cursor_goto_next_sibling(cursor)
+        end
+      end
+      found
+    end
+
+    # The grammar field holding the named child at *index*; `nil` when that child is in no field or there is no
+    # named child at *index*.
+    def field_name_for_named_child(index : Int32) : String?
+      return nil unless 0 <= index < named_child_count
+      name = LibTreeSitter.ts_node_field_name_for_named_child(@raw, index.to_u32)
+      name.null? ? nil : String.new(name)
+    end
+
+    # The first child, anonymous ones included, that contains *byte* or starts after it.
+    def first_child_for_byte(byte : Int32) : Node?
+      wrap(LibTreeSitter.ts_node_first_child_for_byte(@raw, byte.to_u32))
+    end
+
+    # This node with its positions adjusted for *edit*, for a node kept across `Tree#edit`, which leaves stored
+    # nodes stale.
+    def edit(edit : Edit) : Node
+      raw = @raw
+      change = edit.to_lib
+      LibTreeSitter.ts_node_edit(pointerof(raw), pointerof(change))
+      Node.new(raw, @tree)
+    end
+
+    # A `TreeCursor` on this node; it walks only this node's subtree.
+    def walk : TreeCursor
+      TreeCursor.new(self)
+    end
+
+    # The subtree as an S-expression of named nodes with fields: `(document (array (number) (number)))`.
+    def to_sexp : String
+      pointer = LibTreeSitter.ts_node_string(@raw)
+      text = String.new(pointer)
+      LibC.free(pointer.as(Void*))
+      text
+    end
+
+    # Writes `#to_sexp`.
+    def to_s(io : IO) : Nil
+      io << to_sexp
+    end
+
+    # Writes the node type and byte range: `#<TreeSitter::Node pair 1...9>`.
+    def inspect(io : IO) : Nil
+      io << "#<TreeSitter::Node " << type << ' ' << start_byte << "..." << end_byte << '>'
+    end
+
     # Whether *other* is the same node.
     def ==(other : Node) : Bool
       LibTreeSitter.ts_node_eq(@raw, other.to_unsafe)

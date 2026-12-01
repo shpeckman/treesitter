@@ -1,12 +1,15 @@
 # treesitter
 
 Crystal bindings to libtree-sitter (namespace `TreeSitter`): grammars loaded
-from shared libraries at run time, incremental parsing, syntax nodes and
-queries with the common predicates. Crystal >= 1.21 and a C compiler (`cc`,
+from shared libraries at run time, incremental parsing (UTF-8, UTF-16 or a
+custom decoder), syntax nodes and `TreeCursor`, language tables, queries with
+the common predicates, `Highlighter` (locals, injections), `TagsConfiguration`,
+`LanguageConfiguration` (tree-sitter.json, detection) and `Assertion` (query
+tests). Crystal >= 1.21 and a C compiler (`cc`,
 or `CC`): the Tree-sitter runtime v0.25.2 is vendored in `ext/tree-sitter`
 and compiled to `ext/tree-sitter.o` when a program links it; no system
 libtree-sitter is used. No query-file discovery: callers load `.scm` text
-themselves. The full API is in `README.md`.
+themselves (`LanguageConfiguration` gives paths, never reads them). The full API is in `README.md`.
 
 ## Install and require
 
@@ -18,7 +21,7 @@ dependencies:
 
 ```crystal
 require "treesitter"          # bindings
-require "treesitter/fixture"  # specs only: bundled json and tree grammars
+require "treesitter/fixture"  # specs only: bundled json, tree and scanned grammars
 require "treesitter/grammars/crystal-doc" # crystal_doc grammar in pure Crystal
 require "treesitter/grammars/tree"        # tree grammar in pure Crystal
 ```
@@ -31,11 +34,18 @@ listings), without a grammar `.so`.
 Convert a grammar's generated `parser.c` to Crystal:
 
 ```sh
-crystal run src/generate.cr -- [--require PATH] [--module NAME] parser.c out.cr
+crystal run src/generate.cr -- [--require PATH] [--module NAME] [--scanner scanner.c] parser.c out.cr
+crystal run src/node_types.cr -- [--require PATH] node-types.json Module::Name out.cr
 ```
 
 The output defines `TreeSitter::Grammars::<Name>.language`. `--require`
 (default `treesitter`) is the path the output requires for this shard.
+`--scanner` is required for a grammar with an external scanner; the output
+compiles it (`.c` with `CC`, `.cc`/`.cpp` with `CXX` and `-lstdc++`) to
+`<scanner>.o` next to the source at link time, found relative to the output
+file. `node_types.cr` writes one struct per named node type (`TYPE`,
+`.from?`, field methods, `children`), supertype aliases, `AnyNode` and
+`Module::Name.wrap(node)`.
 
 ## Installing grammars
 
@@ -114,7 +124,21 @@ tools/grammars.sh -r other.yml list   # another registry
 - `TreeSitter::Source` (`text(from, to)` by bytes) feeds predicate text;
   include it in a line buffer to avoid building the whole document. A
   `String` argument is wrapped in `StringSource`.
-- `Parser` is not thread-safe; use one per fiber that parses.
+- `Parser` is not thread-safe; use one per fiber that parses. The `decoder:`
+  of a parse is held in a thread-local while it runs.
+- `parser.print_dot_graphs(file)` duplicates the descriptor; the runtime
+  closes the duplicate. The default included region ends at `Int32::MAX`.
+- `Node#edit(edit)` returns the adjusted node; the receiver is unchanged.
+- `TreeCursor` never leaves the node it started on; `goto_*` return `Bool`,
+  `goto_first_child_for` the child index or `nil`.
+- `Query#each_capture`/`#each_match` take `containing:` (captured nodes must
+  lie inside; emulated, the runtime 0.25 has no containing range), and
+  `max_start_depth=`, `timeout=` (then `timed_out?`) apply to later runs.
+  `#is?`/`#is-not?` do not filter in `Query`, only in `Highlighter`.
+- `Highlighter#highlight` returns all events at once; `Text` events carry
+  byte ranges of the source. `HighlightConfiguration#configure` must run
+  before highlighting, else nothing is highlighted.
+- `Assertion.parse` treats nodes whose type contains `comment` as comments.
   `Tree#copy` is cheap and independent.
 
 ## Extension points (`:nodoc:` but reachable)
@@ -131,11 +155,19 @@ tools/grammars.sh -r other.yml list   # another registry
   calling `LibTreeSitter` functions directly. `LibTreeSitter` binds only the
   functions this shard uses.
 - `Query#predicates(pattern)` returns the parsed predicates of a pattern.
+- `TreeSitter::NodeTypes.generate(json, io, module_name:, requirement:)`
+  (`require "treesitter/tree_sitter/node_types"`) writes typed node structs;
+  raises `TreeSitter::Error` for invalid JSON.
+- `Generator.generate(..., scanner:)` takes the external scanner path;
+  `Grammar.language` takes `external_token_count`, `external_states`
+  (`Slice(UInt8)`), `external_symbol_map` and `external_scanner` (tuple of
+  the five scanner function pointers).
+- `HighlightConfiguration#highlight_index(capture)` and `#locals_pattern?`.
 
 ## Errors
 
 | Exception                  | When                                                                                                                                           |
 |----------------------------|------------------------------------------------------------------------------------------------------------------------------------------------|
-| `TreeSitter::Error`        | grammar not found ("cannot find grammar <name>"), library cannot open, missing symbol, unsupported ABI, parser rejects a grammar or regions, a parse that does not finish |
+| `TreeSitter::Error`        | grammar not found ("cannot find grammar <name>"), library cannot open, missing symbol, unsupported ABI, parser rejects a grammar or regions, a parse that does not finish, invalid `tree-sitter.json` or `node-types.json`, a typed node's required field missing |
 | `TreeSitter::QueryError`   | `Query.new` with a query the grammar rejects; `#kind` (`Syntax`, `NodeType`, `Field`, `Capture`, `Structure`, `Language`) and byte `#offset` |
 | `ArgumentError`            | `Query#match_limit=` below 1 ("match limit must be at least 1")                                                                                |

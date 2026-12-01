@@ -3,6 +3,7 @@
 require "./spec_helper"
 require "../src/tree_sitter/generator"
 require "./grammars/json"
+require "./grammars/scanned"
 require "../grammars/tree/tree"
 
 JSON_INPUTS = [
@@ -40,19 +41,28 @@ describe TreeSitter::Generator do
       corpus_tests(File.join(TreeSitter::Fixture::SOURCES, "tree")).map(&.input) +
       [File.read(File.join(TreeSitter::Fixture::SOURCES, "tree", "examples", "basic.tree"))],
     },
+    "scanned" => {
+      TreeSitter::Grammars::Scanned.language, SCANNED_GRAMMAR,
+      ["ab << x >> y", "<<>><<a>>", "a << b", "a >> b <<", "", "<< x\n y >> z << w >>"],
+    },
   }
 
-  outputs = {"json" => "spec/grammars/json.cr", "tree" => "grammars/tree/tree.cr"}
+  outputs = {"json" => "spec/grammars/json.cr", "tree" => "grammars/tree/tree.cr", "scanned" => "spec/grammars/scanned.cr"}
+  scanners = {"scanned" => "spec/fixtures/scanned/scanner.c"}
 
   grammars.each do |name, (converted, native, inputs)|
     it "writes the committed conversion of #{name}" do
       output = outputs[name]
       expected = IO::Memory.new
       source = File.read(File.join(TreeSitter::Fixture::SOURCES, name, "parser.c"))
-      TreeSitter::Generator.generate(source, expected, path: output, requirement: "../../src/treesitter")
+      Dir.cd(File.expand_path("..", __DIR__)) do
+        TreeSitter::Generator.generate(source, expected, path: output, requirement: "../../src/treesitter",
+          scanner: scanners[name]?)
+      end
       unless File.read(File.expand_path("../#{output}", __DIR__)) == expected.to_s
+        scanner = scanners[name]?.try { |path| "--scanner #{path} " }
         fail "#{output} is stale; regenerate it with: crystal run src/generate.cr -- " \
-             "--require ../../src/treesitter spec/fixtures/#{name}/parser.c #{output}"
+             "--require ../../src/treesitter #{scanner}spec/fixtures/#{name}/parser.c #{output}"
       end
     end
 
@@ -76,12 +86,19 @@ describe TreeSitter::Generator do
     end
   end
 
-  it "rejects grammars with an external scanner" do
-    source = File.read(File.join(TreeSitter::Fixture::SOURCES, "tree", "parser.c"))
-      .sub("#define EXTERNAL_TOKEN_COUNT 0", "#define EXTERNAL_TOKEN_COUNT 1")
-    expect_raises(TreeSitter::Error, "external scanners are not supported") do
-      TreeSitter::Generator.generate(source, IO::Memory.new, path: "tree.cr")
+  it "requires the scanner source of a grammar with an external scanner" do
+    source = File.read(File.join(TreeSitter::Fixture::SOURCES, "scanned", "parser.c"))
+    expect_raises(TreeSitter::Error, "the grammar has an external scanner: pass its scanner.c") do
+      TreeSitter::Generator.generate(source, IO::Memory.new, path: "scanned.cr")
     end
+  end
+
+  it "links a C++ scanner with the C++ compiler" do
+    source = File.read(File.join(TreeSitter::Fixture::SOURCES, "scanned", "parser.c"))
+    output = IO::Memory.new
+    TreeSitter::Generator.generate(source, output, path: "/tmp/out/scanned.cr", scanner: "/tmp/src/scanner.cc")
+    output.to_s.should contain("${CXX:-c++} -c")
+    output.to_s.should contain("\#{__DIR__}/../src/scanner.cc` -lstdc++")
   end
 
   it "rejects source without a language" do

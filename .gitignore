@@ -7,3 +7,4 @@ shard.lock
 *.dwarf
 /ext/*.o
 /.claude/
+/spec/fixtures/*/scanner.c.o

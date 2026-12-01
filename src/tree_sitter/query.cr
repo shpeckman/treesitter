@@ -24,6 +24,23 @@ module TreeSitter
   # A compiled query (S-expression patterns with `@captures` and predicates) for one `Language`. Run it over a node
   # with `each_capture` (captures in text order, for highlighting) or `each_match` (whole matches).
   class Query
+    # How often a capture may occur in a pattern.
+    enum Quantifier
+      Zero
+      ZeroOrOne
+      ZeroOrMore
+      One
+      OneOrMore
+    end
+
+    # A `#is?` or `#is-not?` property test (`(#is-not? local)`, `(#is? @x property value)`), which the query records
+    # for its consumer, such as `Highlighter`, rather than checking.
+    record PropertyPredicate, key : String, value : String?, capture : String?, positive : Bool
+
+    # A directive other than `#set!` (`(#strip! @doc "^//")`, `(#select-adjacent! @doc @name)`), recorded for its
+    # consumer: the names of its *captures* and its string *values*, in order.
+    record Directive, name : String, captures : Array(String), values : Array(String)
+
     # The grammar the query was compiled for.
     getter language : Language
     # Capture names by id.
@@ -34,6 +51,13 @@ module TreeSitter
     getter match_limit : Int32? = nil
     # Whether the last `#each_capture` or `#each_match` dropped matches because it reached `#match_limit`.
     getter? exceeded_match_limit = false
+    # The deepest a pattern's first node may start below the node a run starts on, `nil` for no limit; 0 matches only
+    # patterns starting at that node.
+    property max_start_depth : Int32? = nil
+    # How long a run may take before it stops early, `nil` for no limit; see `#timed_out?`.
+    property timeout : Time::Span? = nil
+    # Whether the last run stopped early because it reached `#timeout`.
+    getter? timed_out = false
 
     # Compiles *source*; raises `QueryError` where the grammar rejects it.
     def initialize(@language : Language, source : String)
@@ -48,6 +72,10 @@ module TreeSitter
       @pattern_count = LibTreeSitter.ts_query_pattern_count(@pointer).to_i
       @predicates = Array(Array(Predicate)).new(@pattern_count) { |pattern| Predicate.list(@pointer, pattern) }
       @properties = Array(Hash(String, String)).new(@pattern_count) { |pattern| Predicate.properties(@pointer, pattern) }
+      @property_predicates = Array(Array(PropertyPredicate)).new(@pattern_count) do |pattern|
+        Predicate.property_predicates(@pointer, pattern, @capture_names)
+      end
+      @directives = Array(Array(Directive)).new(@pattern_count) { |pattern| Predicate.directives(@pointer, pattern, @capture_names) }
     end
 
     # Sets `#match_limit`; raises `ArgumentError` when *limit* is below 1.
@@ -66,9 +94,58 @@ module TreeSitter
       @properties[pattern]
     end
 
+    # The `#is?` and `#is-not?` tests of *pattern*.
+    def property_predicates(pattern : Int32) : Array(PropertyPredicate)
+      @property_predicates[pattern]
+    end
+
+    # The directives of *pattern* other than `#set!`.
+    def directives(pattern : Int32) : Array(Directive)
+      @directives[pattern]
+    end
+
+    # The bytes of *pattern* in the query source.
+    def pattern_range(pattern : Int32) : Range(Int32, Int32)
+      from = LibTreeSitter.ts_query_start_byte_for_pattern(@pointer, pattern.to_u32).to_i
+      from...LibTreeSitter.ts_query_end_byte_for_pattern(@pointer, pattern.to_u32).to_i
+    end
+
+    # Whether *pattern* has a single root node.
+    def rooted?(pattern : Int32) : Bool
+      LibTreeSitter.ts_query_is_pattern_rooted(@pointer, pattern.to_u32)
+    end
+
+    # Whether *pattern* can match more than one top-level sibling sequence, so a range limit may miss it.
+    def non_local?(pattern : Int32) : Bool
+      LibTreeSitter.ts_query_is_pattern_non_local(@pointer, pattern.to_u32)
+    end
+
+    # Whether the pattern step at *byte* in the query source always matches once the steps before it have.
+    def guaranteed_at?(byte : Int32) : Bool
+      LibTreeSitter.ts_query_is_pattern_guaranteed_at_step(@pointer, byte.to_u32)
+    end
+
+    # How often *capture* occurs in *pattern*; `Quantifier::Zero` when it does not.
+    def quantifier(pattern : Int32, capture : String) : Quantifier
+      id = @capture_names.index(capture) || return Quantifier::Zero
+      Quantifier.new(LibTreeSitter.ts_query_capture_quantifier_for_id(@pointer, pattern.to_u32, id.to_u32).value)
+    end
+
+    # Stops returning *capture* from every pattern, for good; matching is faster when a caller ignores a capture.
+    def disable_capture(capture : String) : Nil
+      LibTreeSitter.ts_query_disable_capture(@pointer, capture, capture.bytesize.to_u32)
+    end
+
+    # Stops matching *pattern*, for good.
+    def disable_pattern(pattern : Int32) : Nil
+      LibTreeSitter.ts_query_disable_pattern(@pointer, pattern.to_u32)
+    end
+
     # Yields every capture under *node* in text order, within the byte or point *range* when given, skipping matches whose
-    # predicates fail on the text read from *source*.
-    def each_capture(node : Node, source : Source, range : QueryRange? = nil, & : Capture ->) : Nil
+    # predicates fail on the text read from *source*. With *containing*, only matches whose captured nodes all lie
+    # within it count.
+    def each_capture(node : Node, source : Source, range : QueryRange? = nil, *, containing : QueryRange? = nil,
+                     & : Capture ->) : Nil
       run(node, range) do |cursor|
         match = LibTreeSitter::QueryMatch.new
         index = 0_u32
@@ -77,7 +154,7 @@ module TreeSitter
         while LibTreeSitter.ts_query_cursor_next_capture(cursor, pointerof(match), pointerof(index))
           unless match.id == last
             last = match.id
-            passed = passes?(match, node.tree, source)
+            passed = passes?(match, node.tree, source) && contained?(match, containing)
           end
           next unless passed
           raw = match.captures[index]
@@ -87,16 +164,19 @@ module TreeSitter
     end
 
     # `each_capture` over the text of a string.
-    def each_capture(node : Node, source : String, range : QueryRange? = nil, & : Capture ->) : Nil
-      each_capture(node, StringSource.new(source), range) { |capture| yield capture }
+    def each_capture(node : Node, source : String, range : QueryRange? = nil, *, containing : QueryRange? = nil,
+                     & : Capture ->) : Nil
+      each_capture(node, StringSource.new(source), range, containing: containing) { |capture| yield capture }
     end
 
     # Yields every match under *node*, within the byte or point *range* when given, whose predicates pass on *source*.
-    def each_match(node : Node, source : Source, range : QueryRange? = nil, & : Match ->) : Nil
+    # With *containing*, only matches whose captured nodes all lie within it count.
+    def each_match(node : Node, source : Source, range : QueryRange? = nil, *, containing : QueryRange? = nil,
+                   & : Match ->) : Nil
       run(node, range) do |cursor|
         match = LibTreeSitter::QueryMatch.new
         while LibTreeSitter.ts_query_cursor_next_match(cursor, pointerof(match))
-          next unless passes?(match, node.tree, source)
+          next unless passes?(match, node.tree, source) && contained?(match, containing)
           captures = Array(Capture).new(match.capture_count.to_i) do |index|
             raw = match.captures[index]
             Capture.new(Node.new(raw.node, node.tree), raw.index.to_i, @capture_names[raw.index], match.pattern_index.to_i)
@@ -107,8 +187,9 @@ module TreeSitter
     end
 
     # `each_match` over the text of a string.
-    def each_match(node : Node, source : String, range : QueryRange? = nil, & : Match ->) : Nil
-      each_match(node, StringSource.new(source), range) { |match| yield match }
+    def each_match(node : Node, source : String, range : QueryRange? = nil, *, containing : QueryRange? = nil,
+                   & : Match ->) : Nil
+      each_match(node, StringSource.new(source), range, containing: containing) { |match| yield match }
     end
 
     # :nodoc:
@@ -128,9 +209,29 @@ module TreeSitter
       predicates.all?(&.satisfied?(captures, tree, source))
     end
 
+    # Emulates the containing range of Tree-sitter 0.26, which the vendored runtime lacks.
+    private def contained?(match : LibTreeSitter::QueryMatch, containing : QueryRange?) : Bool
+      return true unless containing
+      match.capture_count.times.all? do |index|
+        raw = match.captures[index].node
+        case containing
+        in Range(Int32, Int32)
+          stop = containing.excludes_end? ? containing.end : containing.end + 1
+          containing.begin <= LibTreeSitter.ts_node_start_byte(raw) && LibTreeSitter.ts_node_end_byte(raw) <= stop
+        in Range(Point, Point)
+          start = Point.of(LibTreeSitter.ts_node_start_point(raw))
+          finish = Point.of(LibTreeSitter.ts_node_end_point(raw))
+          stop = containing.excludes_end? ? containing.end : Point.new(containing.end.row, containing.end.column + 1)
+          containing.begin <= start && finish <= stop
+        end
+      end
+    end
+
     private def run(node : Node, range : QueryRange?, & : Void* ->) : Nil
       cursor = LibTreeSitter.ts_query_cursor_new
       @exceeded_match_limit = false
+      @timed_out = false
+      deadline = nil
       begin
         case range
         in Range(Int32, Int32)
@@ -142,11 +243,34 @@ module TreeSitter
         in Nil
         end
         @match_limit.try { |limit| LibTreeSitter.ts_query_cursor_set_match_limit(cursor, limit.to_u32) }
-        LibTreeSitter.ts_query_cursor_exec(cursor, @pointer, node.to_unsafe)
+        @max_start_depth.try { |depth| LibTreeSitter.ts_query_cursor_set_max_start_depth(cursor, depth.to_u32) }
+        if timeout = @timeout
+          deadline = Deadline.new(Time.instant + timeout)
+          options = LibTreeSitter::QueryCursorOptions.new(payload: deadline.as(Void*),
+            progress_callback: ->(state : LibTreeSitter::QueryCursorState*) {
+              state.value.payload.as(Deadline).passed?
+            })
+          LibTreeSitter.ts_query_cursor_exec_with_options(cursor, @pointer, node.to_unsafe, pointerof(options))
+        else
+          LibTreeSitter.ts_query_cursor_exec(cursor, @pointer, node.to_unsafe)
+        end
         yield cursor
       ensure
+        @timed_out = deadline.try(&.hit?) || false
         @exceeded_match_limit = LibTreeSitter.ts_query_cursor_did_exceed_match_limit(cursor)
         LibTreeSitter.ts_query_cursor_delete(cursor)
+      end
+    end
+
+    # The end of a timed run; remembers whether the run reached it.
+    private class Deadline
+      getter? hit = false
+
+      def initialize(@at : Time::Instant)
+      end
+
+      def passed? : Bool
+        @hit = Time.instant >= @at
       end
     end
   end

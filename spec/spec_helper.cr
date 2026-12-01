@@ -3,8 +3,9 @@
 require "spec"
 require "../src/fixture"
 
-JSON_GRAMMAR = TreeSitter::Fixture.language("json")
-TREE_GRAMMAR = TreeSitter::Fixture.language("tree")
+JSON_GRAMMAR    = TreeSitter::Fixture.language("json")
+TREE_GRAMMAR    = TreeSitter::Fixture.language("tree")
+SCANNED_GRAMMAR = TreeSitter::Fixture.language("scanned")
 
 Spec.after_suite { TreeSitter::Fixture.clean }
 

@@ -3,6 +3,13 @@
 module TreeSitter
   # A position in the text: a zero-based row and a byte column within it.
   record Point, row : Int32, column : Int32 do
+    include Comparable(Point)
+
+    # Orders points by row, then column.
+    def <=>(other : Point) : Int32
+      {@row, @column} <=> {other.row, other.column}
+    end
+
     # :nodoc:
     def to_lib : LibTreeSitter::Point
       LibTreeSitter::Point.new(row: @row.to_u32, column: @column.to_u32)
@@ -10,7 +17,13 @@ module TreeSitter
 
     # :nodoc:
     def self.of(point : LibTreeSitter::Point) : Point
-      new(point.row.to_i, point.column.to_i)
+      new(clamp(point.row), clamp(point.column))
+    end
+
+    # :nodoc:
+    # Unbounded ends (`UINT32_MAX`, as in the default included range) become `Int32::MAX`.
+    def self.clamp(value : UInt32) : Int32
+      Math.min(value, Int32::MAX.to_u32).to_i
     end
   end
 
@@ -41,7 +54,8 @@ module TreeSitter
 
     # :nodoc:
     def self.of(range : LibTreeSitter::Range) : Region
-      new(range.start_byte.to_i, range.end_byte.to_i, Point.of(range.start_point), Point.of(range.end_point))
+      new(Point.clamp(range.start_byte), Point.clamp(range.end_byte), Point.of(range.start_point),
+        Point.of(range.end_point))
     end
   end
 end

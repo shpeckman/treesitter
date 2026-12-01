@@ -11,14 +11,15 @@ module TreeSitter
     # :nodoc:
     SOURCES = File.expand_path("../spec/fixtures", __DIR__)
 
-    # The shared library of the bundled grammar *name* (`"json"` or `"tree"`), compiled on first use; raises `Error` when `cc` fails.
+    # The shared library of the bundled grammar *name* (`"json"`, `"tree"` or `"scanned"`), compiled on first use; raises `Error` when `cc` fails.
     def self.library(name : String) : String
       path = File.join(DIRECTORY, "#{name}.so")
       return path if File.exists?(path)
       grammar = File.join(SOURCES, name)
       Dir.mkdir_p(DIRECTORY)
       compiler = ENV["CC"]? || "cc"
-      arguments = ["-shared", "-fPIC", "-O1", "-I#{grammar}", File.join(grammar, "parser.c"), "-o", path]
+      sources = [File.join(grammar, "parser.c"), File.join(grammar, "scanner.c")].select { |file| File.exists?(file) }
+      arguments = ["-shared", "-fPIC", "-O1", "-I#{grammar}"] + sources + ["-o", path]
       error = IO::Memory.new
       status = Process.run(compiler, arguments, error: error)
       raise Error.new("#{compiler} failed for #{name}: #{error}") unless status.success?

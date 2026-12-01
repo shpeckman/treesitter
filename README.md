@@ -1,6 +1,6 @@
 # treesitter
 
-Crystal bindings to the [Tree-sitter](https://tree-sitter.github.io) C library: grammars loaded from shared libraries at run time, incremental parsing from a string or a chunked reader, syntax nodes, and queries with the common predicates.
+Crystal bindings to the [Tree-sitter](https://tree-sitter.github.io) C library: grammars loaded from shared libraries at run time, incremental parsing from a string or a chunked reader, syntax nodes and tree cursors, queries with the common predicates, syntax highlighting with locals and injections, code navigation tags, language detection and query tests.
 
 ## Requirements
 
@@ -54,6 +54,9 @@ json = TreeSitter::Language.load("json")
 | `parse(old_tree = nil) { \|byte, point\| bytes }`                           | Text read in chunks: the block gets a byte offset and its `Point` and returns the bytes from there, of any length, and an empty slice at the end. Text kept as lines can answer by `point.row` and `point.column` |
 | `parse(old_tree, cancel: ->(byte : Int32) { … }) { \|byte, point\| bytes }` | Chunks as above, asking `cancel` with the byte reached as it goes; returns `nil` once it answers `true` (a time budget, a newer edit), and the next parse starts over                                             |
 | `parse(text, old_tree = nil, timeout: 50.milliseconds)`                     | A string within a time budget; returns `nil` once it runs out, so a grammar whose error recovery explodes on some input cannot take unbounded time or memory                                                      |
+| `parse(bytes, old_tree = nil, encoding: :utf16_le)`                          | Bytes in `Parser::Encoding` `UTF8`, `UTF16LE` or `UTF16BE`; offsets are then bytes of that encoding                                                                                                               |
+| `parse(old_tree = nil, encoding: …) { \|byte, point\| bytes }`              | Chunks in that encoding                                                                                                                                                                                           |
+| `parse(old_tree = nil, decoder: ->(bytes : Bytes) { {code_point, size} })`  | Chunks in another encoding: the decoder returns the code point at the start of *bytes* and its length in bytes (`{0, 0}` at the end)                                                                             |
 
 A chunk must stay unchanged until the next call; the parser keeps the last one alive. Raises `Error` when the parse does not finish.
 
@@ -79,7 +82,11 @@ parser.included_regions = [script.region]
 inner = parser.parse(text)
 ```
 
-Offsets are bytes into UTF-8 text. A `Point` is a zero-based row and a byte column. `Tree#copy` makes an independent copy, cheap to make, for use on another fiber.
+`parser.included_regions` reads them back, and `tree.included_regions` gives those a tree was parsed with (the whole text is one region ending at `Int32::MAX`).
+
+Offsets are bytes into UTF-8 text. A `Point` is a zero-based row and a byte column; points compare by row, then column. `Tree#copy` makes an independent copy, cheap to make, for use on another fiber.
+
+For debugging, `parser.logger = ->(type : TreeSitter::Parser::LogType, message : String) { … }` receives the parser's and lexer's log messages (`nil` stops them), `parser.print_dot_graphs(file)` writes a Graphviz graph of each parse step to an open file (`nil` stops), and `tree.print_dot_graph(file)` writes the tree. `parser.reset` drops the state of a stopped parse. `Tree#language` is the grammar the tree was parsed with, and `tree.root(byte, point)` returns the root as if the text started at that offset.
 
 ### Nodes
 
@@ -94,6 +101,33 @@ Offsets are bytes into UTF-8 text. A `Point` is a zero-based row and a byte colu
 | Siblings | `next_sibling`, `previous_sibling`, `next_named_sibling`, `previous_named_sibling`                                                                                                                                                     |
 | Search   | `descendant(from, to)`, `named_descendant(from, to)`: the smallest node spanning a byte range, or a `Point` range when given two points                                                                                                |
 | Walk     | `each_child`, `each_named_child`, `each_descendant`: the node and everything below it, each before its children                                                                                                                        |
+| Fields   | `field(id)` and `field(name)`, `fields(name)` (every child in the field), `field_name_for_named_child(i)`                                                                                                                              |
+| Grammar  | `symbol`, `grammar_type`, `grammar_symbol` (before aliasing), `language`, `parse_state`, `next_parse_state`, `descendant_count`, `child_with_descendant(node)`, `first_child_for_byte(byte)`, `has_changes?` (edited since parsed)   |
+
+`node.to_s` is the node's S-expression, `(document (array (number)))`, with field names. After `Tree#edit`, nodes kept from the old tree hold old positions; `node.edit(edit)` returns the node with the same change applied.
+
+`node.walk` (or `tree.walk`) returns a `TreeCursor`, the fastest way to visit many nodes. Its `goto_first_child`, `goto_last_child`, `goto_next_sibling`, `goto_previous_sibling` and `goto_parent` return whether they moved; `goto_first_child_for(byte)` or `(point)` moves to the first child containing or after the position and returns its index (`nil` if none); `goto_descendant(index)` moves to a descendant by its preorder index. `node`, `field_name`, `field_id`, `depth` and `descendant_index` describe the current position; `reset(node)` and `reset(other_cursor)` move it, and `dup` copies it. A cursor never leaves the node it started on.
+
+```crystal
+cursor = tree.walk
+cursor.goto_first_child
+while cursor.goto_next_sibling
+  puts "#{cursor.field_name}: #{cursor.node.type}"
+end
+```
+
+### Language tables
+
+| Method | Returns |
+|---|---|
+| `symbol_count`, `state_count`, `field_count` | Table sizes |
+| `symbol_name(id)`, `symbol_type(id)` | A symbol's name and `Language::SymbolType` (`Regular`, `Anonymous`, `Supertype`, `Auxiliary`) |
+| `symbol(name, named = true)` | The id of a node type, `nil` if unknown |
+| `field_id(name)`, `field_name(id)` | Field ids (from 1) and names |
+| `supertypes`, `subtypes(id)` | Supertype symbols and the symbols each one stands for |
+| `next_state(state, symbol)` | The parse state after *symbol* |
+| `valid_symbols(state)` | Symbols that may come next, for completion or error messages: `language.valid_symbols(node.next_parse_state)` |
+| `version` | The grammar's `SemanticVersion` (ABI 15), `nil` when not given |
 
 ### Queries
 
@@ -117,12 +151,24 @@ end
 
 `each_capture` yields captures in text order, which is what highlighting needs. `each_match` yields whole matches. Both take an optional range of bytes or of `Point`s (`Point.new(4, 0)...Point.new(9, 0)` for rows 4 to 8). `match_limit = n` caps the matches a run keeps in progress (`nil`, the default, uses the library's limit; below 1 raises `ArgumentError`); after a run, `exceeded_match_limit?` tells whether it dropped matches, so a highlighter can bound pathological queries. The text for predicates comes from a `TreeSitter::Source` (`text(from, to)`); passing a `String` wraps it in a `StringSource`. Text held elsewhere, such as a line buffer, includes `Source` so a query never builds the whole document.
 
+`containing:` (bytes or `Point`s, like the range) keeps only matches whose captured nodes all lie inside it, while the range keeps those that intersect it. `max_start_depth = n` keeps only matches whose root is at most *n* levels below the queried node (`0`: the node itself). `timeout = 10.milliseconds` stops a run early; `timed_out?` tells whether the last run did.
+
+| Method | Returns |
+|---|---|
+| `pattern_range(i)` | The bytes of pattern *i* in the query source |
+| `rooted?(i)`, `non_local?(i)` | Whether the pattern has one root node, or matches across siblings |
+| `guaranteed_at?(byte)` | Whether a match is certain once the pattern step at *byte* is reached |
+| `quantifier(i, name)` | How often capture *name* occurs in pattern *i*: `Query::Quantifier` `Zero`, `ZeroOrOne`, `ZeroOrMore`, `One`, `OneOrMore` |
+| `disable_capture(name)`, `disable_pattern(i)` | Removes a capture or a pattern from the query for good |
+| `property_predicates(i)` | The `#is?`/`#is-not?` tests of the pattern as `Query::PropertyPredicate` (`key`, `value`, `capture`, `positive`) |
+| `directives(i)` | Directives other than `#set!` (`#strip!`, `#select-adjacent!`, …) as `Query::Directive` (`name`, `captures`, `values`) |
+
 A query the grammar rejects raises `QueryError`, which carries its `kind` (`Syntax`, `NodeType`, `Field`, `Capture`, `Structure`, `Language`) and byte `offset`.
 
 ### Predicates
 
 | Predicate                              | Passes when the capture's text                              |
-|----------------/home/spaceman------------------------|-------------------------------------------------------------|
+|----------------------------------------|-------------------------------------------------------------|
 | `#eq? @a "x"`, `#eq? @a @b`            | Equals the string, or the other capture's text              |
 | `#match? @a "re"` (also `#vim-match?`) | Matches the regular expression (PCRE)                       |
 | `#lua-match? @a "%u%w*"`               | Matches the Lua pattern, translated to a regular expression |
@@ -136,11 +182,73 @@ Helix's node predicates test the captured nodes instead of their text:
 | `#same-line? @a @b`   | Both nodes start on the same row         |
 | `#one-line? @a`       | The node starts and ends on the same row |
 
+`#is?` and `#is-not?` filter only in `Highlighter` (`(#is? local)`); `Query` returns them through `property_predicates`.
+
 Each predicate has a `not-` form (`#not-eq?`, …). A quantified capture (`(string)+ @a`) passes when every one of its nodes passes; the `any-` forms of the text predicates (`#any-eq?`, `#any-not-eq?`, `#any-match?`, `#any-lua-match?`, …) pass when one node does. A capture missing from the match passes. Directives (`#set!`, `#make-range!`), unknown predicates and a `#match?` whose expression does not compile are skipped, so the match is reported as if they were absent.
 
 `query.properties(pattern)` holds the `#set!` directives of a pattern as key → value (`""` when a key is set without
 one): `(#set! injection.language "lua")` gives `{"injection.language" => "lua"}`. Read it with `match.pattern` or
 `capture.pattern`.
+
+### Highlighting
+
+A `HighlightConfiguration` compiles a language's `highlights.scm`, and optionally `injections.scm` and `locals.scm`. `configure(names)` maps capture names to the highlight names a theme knows: a capture takes the name with the most dot-separated parts all found in it (`@function.builtin` takes `function.builtin` if given, else `function`). `Highlighter#highlight` returns balanced `Start`, `Text` (bytes) and `End` events covering the whole text:
+
+```crystal
+config = TreeSitter::HighlightConfiguration.new(json, highlights, injections, locals)
+config.configure(%w(string number keyword))
+
+TreeSitter::Highlighter.new.highlight(config, text) { |name| configs[name]? }.each do |event|
+  case event
+  in TreeSitter::Highlighter::Start then io << %(<span class="#{config.highlight_names[event.highlight]}">)
+  in TreeSitter::Highlighter::Text  then HTML.escape(text.byte_slice(event.start_byte, event.end_byte - event.start_byte), io)
+  in TreeSitter::Highlighter::End   then io << "</span>"
+  end
+end
+```
+
+A node takes the highlight of the first pattern that captures it; captures starting with `_` are ignored.
+
+Locals: `@local.scope` opens a scope (`(#set! local.scope-inherits false)` hides the enclosing ones), `@local.definition` defines a name and `@local.reference` refers to one; a reference takes the highlight of its definition, and `(#is? local)` / `(#is-not? local)` restrict a pattern to nodes that are or are not such references.
+
+Injections: `@injection.content` marks embedded text and `@injection.language` (or `(#set! injection.language "x")`) names its language, which the block maps to a configuration (`nil` skips it). `injection.include-children` keeps the content's children, `injection.combined` parses all matches of the pattern as one document, `injection.self` uses the current language and `injection.parent` the enclosing one. Injections nest up to `Highlighter::MAX_DEPTH` deep.
+
+### Tags
+
+```crystal
+config = TreeSitter::TagsConfiguration.new(language, tags_scm, locals_scm)
+config.tags(text).each do |tag|
+  tag.kind           # "function" for @definition.function
+  tag.definition?    # false for @reference.*
+  tag.name           # text of @name
+  tag.range, tag.name_range, tag.start_point, tag.end_point
+  tag.docs           # text of @doc, or nil
+end
+```
+
+`(#select-adjacent! @doc @name)` keeps the `@doc` nodes on the lines right above the name, `(#strip! @doc "^#\\s*")` removes the regex's matches from the documentation, and a match capturing `@ignore` is dropped. With locals, references to names defined in an enclosing `@local.scope` are not tagged.
+
+### Language configuration
+
+`LanguageConfiguration.load("path/to/tree-sitter.json")` reads the `grammars` of a grammar repository: `name`, `scope`, `directory`, `file_types`, the absolute paths of its `highlights`, `injections`, `locals` and `tags` queries (from the file, else `queries/<kind>.scm` when present; never read), and `injection_regex`, `first_line_regex`, `content_regex`. `parse(json, root)` reads text instead; invalid input raises `Error`.
+
+```crystal
+configs = TreeSitter::LanguageConfiguration.load("tree-sitter-ruby/tree-sitter.json")
+config  = TreeSitter::LanguageConfiguration.detect(configs, "bin/tool", File.read("bin/tool"))
+config.try &.load_language
+```
+
+`detect(configs, path, content = nil)` matches the file name or extension against `file_types`, prefers a match whose `content_regex` matches *content*, and otherwise tries `first_line_regex` on the first line (a shebang). `for_injection(configs, name)` finds the configuration for an injected language name by `injection_regex`, then by name.
+
+### Query tests
+
+`Assertion.parse(tree, text)` reads expectations from the comments of a test file (nodes whose type contains `comment`), as in Tree-sitter's highlight and tags tests: `<-` asserts at the comment's column, a run of `^` under each caret, both on the nearest line above that is not an assertion, and `!name` asserts the capture is absent. `Assertion.check(assertions, query, tree, text)` returns the failures as `"row:column: expected name"` or `"row:column: unexpected name"`.
+
+```js
+var x = 1;
+// <- keyword
+//  ^ variable
+```
 
 ### Grammars in Crystal
 
@@ -168,13 +276,24 @@ crystal run src/generate.cr -- --require ../../src/treesitter \
   path/to/tree-sitter-crystal-doc/src/parser.c grammars/crystal-doc/crystal-doc.cr
 ```
 
-Convert another grammar from its generated `parser.c` (ABI 14 or 15, no external scanner) with:
+Convert another grammar from its generated `parser.c` (ABI 14 or 15) with:
 
 ```sh
-crystal run src/generate.cr -- [--require PATH] [--module NAME] path/to/parser.c output.cr
+crystal run src/generate.cr -- [--require PATH] [--module NAME] [--scanner PATH] path/to/parser.c output.cr
 ```
 
-The output defines `TreeSitter::Grammars::<Name>.language`; `--module` sets `<Name>` (default: the grammar name in CamelCase) and `--require` the path the output requires for this shard (default `treesitter`). The converter exits with an error for grammars with an external scanner or C it does not recognise.
+The output defines `TreeSitter::Grammars::<Name>.language`; `--module` sets `<Name>` (default: the grammar name in CamelCase) and `--require` the path the output requires for this shard (default `treesitter`). A grammar with an external scanner needs `--scanner path/to/scanner.c` (`.cc` for C++): the output links the scanner, compiling it with `cc` (`CC`, or `c++`/`CXX`) next to the source when the program is built, so keep the source where it was given relative to the output. The converter exits with an error for an external scanner without `--scanner` or C it does not recognise.
+
+### Typed nodes
+
+`crystal run src/node_types.cr -- [--require PATH] path/to/node-types.json Module::Name output.cr` writes a struct per named node type of a grammar's `node-types.json`, wrapping a `Node`: `TYPE`, `.from?(node)` (`nil` for another type), `node`, a method per field (the type, `nil` when optional, an `Array` when multiple; a required field missing raises `Error`) and `children` for the named children outside fields. Supertypes become union aliases, `AnyNode` is the union of all structs, and `Module::Name.wrap(node)` returns the struct for a node or the node itself for anonymous and unknown types.
+
+```crystal
+pair = Json::Pair.from?(node).not_nil!
+pair.key     # Json::String
+pair.value   # Json::Value (a supertype alias)
+```
+
 
 ## Grammar registry
 
@@ -229,11 +348,12 @@ The entry name is the grammar's name: the library defines `tree_sitter_<name>`. 
 ```crystal
 json = TreeSitter::Fixture.language("json")
 tree = TreeSitter::Fixture.language("tree")
+scanned = TreeSitter::Fixture.language("scanned")
 TreeSitter::Fixture.library("tree")   # path of the compiled .so
 TreeSitter::Fixture.clean             # removes the compiled libraries
 ```
 
-The JSON grammar (`spec/fixtures/json`, MIT) comes from tree-sitter-json. The directory-tree grammar (`spec/fixtures/tree`) is the ABI-14 parser of shpeckman/tree-sitter-tree with its highlight queries, corpus tests and a full example. After that grammar changes, copy its `src/parser.c`, `queries`, `test` and `examples` into `spec/fixtures/tree/` and regenerate `grammars/tree/tree.cr`:
+The JSON grammar (`spec/fixtures/json`, MIT) comes from tree-sitter-json. The `scanned` grammar (`spec/fixtures/scanned`) has an external scanner: words, and blocks from `<<` to the next `>>`. The directory-tree grammar (`spec/fixtures/tree`) is the ABI-14 parser of shpeckman/tree-sitter-tree with its highlight queries, corpus tests and a full example. After that grammar changes, copy its `src/parser.c`, `queries`, `test` and `examples` into `spec/fixtures/tree/` and regenerate `grammars/tree/tree.cr`:
 
 ```sh
 crystal run src/generate.cr -- --require ../../src/treesitter spec/fixtures/tree/parser.c grammars/tree/tree.cr

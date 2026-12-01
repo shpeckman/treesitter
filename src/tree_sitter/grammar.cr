@@ -147,8 +147,9 @@ module TreeSitter
                       production_id_count : Int32, field_count : Int32, max_alias_sequence_length : Int32,
                       parse_table : Slice(UInt16), small_parse_table : Slice(UInt16),
                       small_parse_table_map : Slice(UInt32), parse_actions : Slice(UInt16),
-                      symbol_names : Array(String?), field_names : Array(String?),
-                      field_map_slices : Slice(UInt16), field_map_entries : Slice(UInt16),
+                      symbol_names : Array(String?), field_names : Array(String?) = [nil] of String?,
+                      field_map_slices : Slice(UInt16) = UNUSED_TABLE,
+                      field_map_entries : Slice(UInt16) = UNUSED_TABLE,
                       symbol_metadata : Slice(UInt8), public_symbol_map : Slice(UInt16), alias_map : Slice(UInt16),
                       alias_sequences : Slice(UInt16), lex_modes : Slice(UInt16), lex_fn : LexFunction,
                       primary_state_ids : Slice(UInt16), keyword_lex_fn : LexFunction? = nil,
@@ -157,7 +158,10 @@ module TreeSitter
                       supertype_count : Int32 = 0, supertype_symbols : Slice(UInt16) = UNUSED_TABLE,
                       supertype_map_slices : Slice(UInt16) = UNUSED_TABLE,
                       supertype_map_entries : Slice(UInt16) = UNUSED_TABLE,
-                      metadata : Tuple(Int32, Int32, Int32) = {0, 0, 0}) : TreeSitter::Language
+                      metadata : Tuple(Int32, Int32, Int32) = {0, 0, 0}, external_token_count : Int32 = 0,
+                      external_states : Slice(UInt8) = Slice(UInt8).empty,
+                      external_symbol_map : Slice(UInt16) = UNUSED_TABLE,
+                      external_scanner : Tuple(Void*, Void*, Void*, Void*, Void*)? = nil) : TreeSitter::Language
       language = Pointer(Lib::Language).malloc(1)
       value = language.value
       value.abi_version = abi_version.to_u32
@@ -195,6 +199,12 @@ module TreeSitter
       value.supertype_map_entries = supertype_map_entries.to_unsafe
       value.metadata = Lib::Metadata.new(major_version: metadata[0].to_u8, minor_version: metadata[1].to_u8,
         patch_version: metadata[2].to_u8)
+      if functions = external_scanner
+        value.external_token_count = external_token_count.to_u32
+        value.external_scanner = Lib::ExternalScanner.new(states: external_states.to_unsafe.as(Bool*),
+          symbol_map: external_symbol_map.to_unsafe, create: functions[0], destroy: functions[1], scan: functions[2],
+          serialize: functions[3], deserialize: functions[4])
+      end
       language.value = value
       TreeSitter::Language.new(language.as(Void*), name)
     end
