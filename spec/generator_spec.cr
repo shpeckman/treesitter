@@ -3,7 +3,7 @@
 require "./spec_helper"
 require "../src/tree_sitter/generator"
 require "./grammars/json"
-require "./grammars/tree"
+require "../grammars/tree/tree"
 
 JSON_INPUTS = [
   %({"a": [1, 2.5e3, -0, true, false, null, "x\\n\\u00e9"], "b": {}}),
@@ -42,15 +42,17 @@ describe TreeSitter::Generator do
     },
   }
 
+  outputs = {"json" => "spec/grammars/json.cr", "tree" => "grammars/tree/tree.cr"}
+
   grammars.each do |name, (converted, native, inputs)|
     it "writes the committed conversion of #{name}" do
-      output = "spec/grammars/#{name}.cr"
+      output = outputs[name]
       expected = IO::Memory.new
       source = File.read(File.join(TreeSitter::Fixture::SOURCES, name, "parser.c"))
       TreeSitter::Generator.generate(source, expected, path: output, requirement: "../../src/treesitter")
-      unless File.read(File.expand_path("grammars/#{name}.cr", __DIR__)) == expected.to_s
+      unless File.read(File.expand_path("../#{output}", __DIR__)) == expected.to_s
         fail "#{output} is stale; regenerate it with: crystal run src/generate.cr -- " \
-             "--require ../../src/treesitter grammars/#{name}/parser.c #{output}"
+             "--require ../../src/treesitter spec/fixtures/#{name}/parser.c #{output}"
       end
     end
 

@@ -1,19 +1,24 @@
 #!/usr/bin/env bash
 # tools/grammars.sh
 #
-# Installs the tree-sitter grammars listed in tools/grammars.yml: builds each one into
-# ~/.local/lib/libtree-sitter-<name>.so and copies its queries into
-# ${XDG_DATA_HOME:-~/.local/share}/tree-sitter/queries/<name>/.
+# Installs the tree-sitter grammars listed in tools/grammars.yml, or found in local grammar
+# directories: builds each one into ~/.local/lib/libtree-sitter-<name>.so and copies its queries
+# into ${XDG_DATA_HOME:-~/.local/share}/tree-sitter/queries/<name>/.
 set -euo pipefail
 
 usage() {
   cat <<'USAGE'
-Usage: tools/grammars.sh [OPTIONS] COMMAND [NAME...]
+Usage: tools/grammars.sh [OPTIONS] COMMAND [NAME|DIRECTORY...]
 
 Commands:
-  install [NAME...]  Build and install grammars and their queries; all grammars when no NAME
-                     is given, otherwise the named ones and the entries they require
-  list [NAME...]     Show the registry revision, installed revision and status of grammars
+  install [NAME|DIRECTORY...]  Build and install grammars and their queries: every registry
+                               entry when no argument is given, otherwise the named entries with
+                               the entries they require, and the grammars of each DIRECTORY
+  list [NAME...]               Show the registry revision, installed revision and status of
+                               registry entries
+
+An argument containing a slash is a DIRECTORY: a grammar checkout with a tree-sitter.json, built
+as it is on disk with the queries in its queries/ directory.
 
 Options:
   -j, --jobs N         Build N grammars in parallel (default: number of CPUs, at most one
@@ -44,6 +49,7 @@ cache_dir=${XDG_CACHE_HOME:-$HOME/.cache}/treesitter
 state_dir=${XDG_STATE_HOME:-$HOME/.local/state}/treesitter
 
 names=()
+directories=()
 while (($#)); do
   case $1 in
   -j | --jobs)
@@ -68,6 +74,8 @@ while (($#)); do
   *)
     if [[ -z $command ]]; then
       command=$1
+    elif [[ $1 == */* ]]; then
+      directories+=("$1")
     else
       names+=("$1")
     fi
@@ -80,6 +88,7 @@ done
   usage >&2
   exit 1
 }
+[[ $command == install || ${#directories[@]} -eq 0 ]] || die "list takes entry names, not directories"
 
 for tool in yq git cc c++ nm flock tar; do
   command -v "$tool" >/dev/null || die "$tool is required"
@@ -111,8 +120,9 @@ done < <(yq -r '.grammars | to_entries[] | [
   (.value.generate // false), .value.queries // "", ((.value.requires // []) | join(","))
 ] | join("|")' "$registry")
 
-# Names to work on: the given ones (with what they require, when installing) or all.
-declare -A chosen
+# Names to work on: the given ones (with what they require, when installing) and the grammars
+# of the given directories, or every registry entry.
+declare -A chosen grammar_dir query_source
 selected=()
 choose() {
   local name=$1 dependency
@@ -126,11 +136,34 @@ choose() {
     for dependency in "${dependencies[@]}"; do choose "$dependency"; done
   fi
 }
-if ((${#names[@]})); then
+if ((${#names[@]} + ${#directories[@]})); then
   for name in "${names[@]}"; do choose "$name"; done
 else
   selected=("${all[@]}")
 fi
+
+# A grammar directory overrides a registry entry of the same name for this run.
+for given in "${directories[@]}"; do
+  [[ -d $given ]] || die "$given is not a directory"
+  root=$(cd "$given" && pwd)
+  [[ -f $root/tree-sitter.json ]] || die "$given has no tree-sitter.json"
+  found=false
+  while IFS='|' read -r name location; do
+    [[ -n $name ]] || continue
+    found=true
+    grammar_dir[$name]=$root/$location
+    if [[ -d $root/$location/queries ]]; then
+      query_source[$name]=$root/$location/queries
+    elif [[ -d $root/queries ]]; then
+      query_source[$name]=$root/queries
+    fi
+    if [[ ! -v chosen[$name] ]]; then
+      chosen[$name]=1
+      selected+=("$name")
+    fi
+  done < <(yq -p json -o json -r '.grammars[] | [.name, .path // "."] | join("|")' "$root/tree-sitter.json")
+  $found || die "$given/tree-sitter.json lists no grammars"
+done
 
 # State: one file per grammar holding "<grammar revision> <query revision>".
 wanted_state() {
@@ -146,6 +179,7 @@ installed_state() {
 
 current() {
   local name=$1
+  [[ ! -v grammar_dir[$name] ]] || return 1
   [[ $(installed_state "$name") == "$(wanted_state "$name")" ]] || return 1
   [[ -z ${url[$name]} || -f $lib_dir/libtree-sitter-$name.so ]]
 }
@@ -206,8 +240,41 @@ install_queries() {
   mv "$staging" "$query_dir/$name"
 }
 
+# Compiles the grammar *name* in *directory* (holding src/parser.c) and installs its library. The
+# objects go to the work directory, so *directory* stays unchanged.
+compile() {
+  local name=$1 directory=$2 objects=$work/obj/$1 linker=cc file
+  local -a built=()
+  [[ -f $directory/src/parser.c ]] || die "$name: no src/parser.c"
+  mkdir -p "$objects"
+  for file in parser.c scanner.c; do
+    [[ -f $directory/src/$file ]] || continue
+    cc -c -O2 -fPIC -std=gnu11 -I"$directory/src" "$directory/src/$file" -o "$objects/$file.o"
+    built+=("$objects/$file.o")
+  done
+  if [[ -f $directory/src/scanner.cc ]]; then
+    c++ -c -O2 -fPIC -I"$directory/src" "$directory/src/scanner.cc" -o "$objects/scanner.cc.o"
+    built+=("$objects/scanner.cc.o")
+    linker=c++
+  fi
+  "$linker" -shared "${built[@]}" -o "$objects/grammar.so"
+  grep -qw "tree_sitter_$name" <(nm -D --defined-only "$objects/grammar.so") ||
+    die "$name: library does not define tree_sitter_$name"
+
+  install -m 755 "$objects/grammar.so" "$lib_dir/.libtree-sitter-$name.so.$$"
+  mv -f "$lib_dir/.libtree-sitter-$name.so.$$" "$lib_dir/libtree-sitter-$name.so"
+}
+
 build() {
-  local name=$1 source=$work/src/$1 directory objects=() linker=cc file
+  local name=$1 source=$work/src/$1 directory
+  if [[ -v grammar_dir[$name] ]]; then
+    compile "$name" "${grammar_dir[$name]}"
+    [[ -z ${query_source[$name]:-} ]] || install_queries "$name" "${query_source[$name]}"
+    # The library no longer matches a registry revision.
+    rm -f "$state_dir/$name"
+    return
+  fi
+
   if [[ -n ${url[$name]} ]]; then
     extract "${url[$name]}" "${revision[$name]}" "$source"
     directory=$source/${location[$name]}
@@ -219,24 +286,7 @@ build() {
       [[ -f $directory/src/grammar.json ]] && grammar=(src/grammar.json)
       (cd "$directory" && npx --yes "tree-sitter-cli@$cli" generate --abi "$abi" "${grammar[@]}")
     fi
-    [[ -f $directory/src/parser.c ]] || die "$name: no src/parser.c"
-
-    for file in "$directory"/src/parser.c "$directory"/src/scanner.c; do
-      [[ -f $file ]] || continue
-      cc -c -O2 -fPIC -std=gnu11 -I"$directory/src" "$file" -o "$file.o"
-      objects+=("$file.o")
-    done
-    if [[ -f $directory/src/scanner.cc ]]; then
-      c++ -c -O2 -fPIC -I"$directory/src" "$directory/src/scanner.cc" -o "$directory/src/scanner.cc.o"
-      objects+=("$directory/src/scanner.cc.o")
-      linker=c++
-    fi
-    "$linker" -shared "${objects[@]}" -o "$source/grammar.so"
-    grep -qw "tree_sitter_$name" <(nm -D --defined-only "$source/grammar.so") ||
-      die "$name: library does not define tree_sitter_$name"
-
-    install -m 755 "$source/grammar.so" "$lib_dir/.libtree-sitter-$name.so.$$"
-    mv -f "$lib_dir/.libtree-sitter-$name.so.$$" "$lib_dir/libtree-sitter-$name.so"
+    compile "$name" "$directory"
   fi
 
   if [[ -n ${queries[$name]} ]]; then
@@ -256,7 +306,11 @@ done
 printf '%d of %d grammars to install\n' "${#pending[@]}" "${#selected[@]}"
 ((${#pending[@]})) || exit 0
 
-if [[ -n $shared_url ]]; then
+from_registry=false
+for name in "${pending[@]}"; do
+  [[ -v grammar_dir[$name] ]] || from_registry=true
+done
+if $from_registry && [[ -n $shared_url ]]; then
   extract "$shared_url" "$shared_revision" "$work/shared" "$shared_path"
 fi
 
@@ -268,7 +322,7 @@ for name in "${pending[@]}"; do
     # A subshell tested by if or || ignores errexit, so its status is read afterwards.
     (set -e; build "$name") >"$work/log/$name" 2>&1
     status=$?
-    rm -rf "$work/src/$name"
+    rm -rf "$work/src/$name" "$work/obj/$name"
     if ((status == 0)); then
       printf 'ok      %s\n' "$name"
     else

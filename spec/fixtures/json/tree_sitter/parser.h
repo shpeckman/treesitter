@@ -1,4 +1,4 @@
-// grammars/json/tree_sitter/parser.h
+// spec/fixtures/json/tree_sitter/parser.h
 #ifndef TREE_SITTER_PARSER_H_
 #define TREE_SITTER_PARSER_H_
 

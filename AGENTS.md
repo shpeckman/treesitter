@@ -18,11 +18,13 @@ dependencies:
 require "treesitter"          # bindings
 require "treesitter/fixture"  # specs only: bundled json and tree grammars
 require "treesitter/grammars/crystal-doc" # crystal_doc grammar in pure Crystal
+require "treesitter/grammars/tree"        # tree grammar in pure Crystal
 ```
 
 `TreeSitter::Grammars::CrystalDoc.language` returns the `crystal_doc`
-grammar (Crystal doc-comment markup; root node `document`) without a C
-compiler or `.so`.
+grammar (Crystal doc-comment markup; root node `document`) and
+`TreeSitter::Grammars::Tree.language` the `tree` grammar (directory-tree
+listings), without a C compiler or `.so`.
 
 Convert a grammar's generated `parser.c` to Crystal:
 
@@ -42,6 +44,7 @@ entries into `~/.local/lib/libtree-sitter-<name>.so` (found by
 
 ```sh
 tools/grammars.sh install [NAME...]   # all, or NAME plus its `requires`
+tools/grammars.sh install path/to/dir # grammars of a local checkout
 tools/grammars.sh list [NAME...]      # NAME REGISTRY INSTALLED STATUS
 tools/grammars.sh -f -j 2 install X   # force rebuild, 2 parallel builds
 tools/grammars.sh -r other.yml list   # another registry
@@ -54,6 +57,12 @@ tools/grammars.sh -r other.yml list   # another registry
   An entry without `url` installs queries only. Without `queries`, an
   entry takes `<queries.path>/<name>` from the shared `queries` source
   (nvim-treesitter) or keeps its installed queries.
+- An `install` argument containing `/` is a grammar checkout: the grammars
+  in its `tree-sitter.json` are built from disk with its `queries/`, always
+  rebuilt and not recorded, so `list` (entries only) reports a registry
+  entry of that name as missing. `crystal_doc` (shpeckman/tree-sitter-crystal-doc)
+  and `tree` (shpeckman/tree-sitter-tree) are installed this way; neither
+  is in the registry.
 - The entry name must match the library's `tree_sitter_<name>` function
   (case matters: `COBOL`); the build fails otherwise.
 - `install` skips grammars whose state file

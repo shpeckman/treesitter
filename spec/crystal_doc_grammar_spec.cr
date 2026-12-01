@@ -3,7 +3,7 @@
 require "./spec_helper"
 require "../grammars/crystal-doc/crystal-doc"
 
-CRYSTAL_DOC = File.expand_path("../grammars/crystal-doc", __DIR__)
+CRYSTAL_DOC = File.join(TreeSitter::Fixture::SOURCES, "crystal-doc")
 
 describe "crystal-doc grammar" do
   language = TreeSitter::Grammars::CrystalDoc.language

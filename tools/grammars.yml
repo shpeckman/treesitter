@@ -118,10 +118,6 @@ grammars:
     url: https://github.com/tree-sitter/tree-sitter-cpp
     revision: c009222808634c1014f82438d4883753516a2c24
     requires: [c]
-  crystal_doc:
-    url: https://github.com/shpeckman/tree-sitter-crystal-doc
-    revision: f6f4081a20978e266c52116e7ecf4bd0eb57b8c7
-    queries: queries
   css:
     url: https://github.com/tree-sitter/tree-sitter-css
     revision: dda5cfc5722c429eaba1c910ca32c2c0c5bb1a3f

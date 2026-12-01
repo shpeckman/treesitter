@@ -1,4 +1,4 @@
-// grammars/json/tree_sitter/array.h
+// spec/fixtures/json/tree_sitter/array.h
 #ifndef TREE_SITTER_ARRAY_H_
 #define TREE_SITTER_ARRAY_H_
 

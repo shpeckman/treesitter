@@ -144,7 +144,12 @@ one): `(#set! injection.language "lua")` gives `{"injection.language" => "lua"}`
 
 ### Grammars in Crystal
 
-`grammars/crystal-doc` holds the Crystal documentation-comment grammar converted to Crystal, so no C compiler or shared library is needed. Require it and use its language like any other:
+`grammars/` holds grammars converted to Crystal, so no C compiler or shared library is needed, each next to the `grammar.js` it was generated from and its `queries/`:
+
+| Require | Language | Grammar repository |
+|---|---|---|
+| `treesitter/grammars/crystal-doc` | `TreeSitter::Grammars::CrystalDoc` (`crystal_doc`, Crystal documentation comments) | shpeckman/tree-sitter-crystal-doc |
+| `treesitter/grammars/tree` | `TreeSitter::Grammars::Tree` (`tree`, directory-tree listings) | shpeckman/tree-sitter-tree |
 
 ```crystal
 require "treesitter/grammars/crystal-doc"
@@ -154,9 +159,9 @@ tree = parser.parse("Returns the *name*.\n")
 tree.root.type # => "document"
 ```
 
-`TreeSitter::Grammars::CrystalDoc.language` builds the grammar on first call and returns the same `Language` afterwards. Parse trees match those of the C grammar node for node. Its specs check it against the expected trees of the grammar's corpus in `grammars/crystal-doc/test/corpus`.
+`.language` builds the grammar on first call and returns the same `Language` afterwards. Parse trees match those of the C grammar node for node: the specs check crystal-doc against the expected trees of its corpus and tree against its C parser.
 
-The C source stays in the tree-sitter-crystal-doc repository. After the grammar changes there, copy its `test/corpus` into `grammars/crystal-doc/test/` and regenerate:
+The C sources stay in the grammar repositories. After a grammar changes there, copy its `grammar.js` and `queries/` into `grammars/<name>/` and regenerate the Crystal version; for crystal-doc, also copy its `test/corpus` into `spec/fixtures/crystal-doc/test/`:
 
 ```sh
 crystal run src/generate.cr -- --require ../../src/treesitter \
@@ -178,9 +183,12 @@ The output defines `TreeSitter::Grammars::<Name>.language`; `--module` sets `<Na
 ```sh
 tools/grammars.sh install                 # every grammar in the registry
 tools/grammars.sh install rust tsx        # these, plus the entries they require
+tools/grammars.sh install ~/src/tree-sitter-tree   # the grammar checked out in this directory
 tools/grammars.sh --force install json    # rebuild even when current
 tools/grammars.sh list                    # registry revision, installed revision, status
 ```
+
+An `install` argument containing a `/` is a grammar directory rather than a registry entry: a checkout with a `tree-sitter.json`. Each grammar listed there (at its `path`, default the directory itself) is built as it is on disk, uncommitted changes included, and its `queries/` directory is installed. Such builds always run, even without `--force`, and leave no revision record, so `list` shows a registry entry of that name as missing until the registry version is installed again.
 
 Options: `-j N` builds N grammars in parallel (default: the number of CPUs, at most one per 3 GiB of available memory, because compiling a large grammar takes up to 3 GiB), `-r FILE` reads another registry. A grammar is current when its installed library and queries were built from the revisions the registry names now; `install` skips current grammars. Each library replaces the old one by rename, so running programs keep the copy they loaded. A failed grammar leaves its installed files alone; the command lists failures with the end of their build log and exits nonzero.
 
@@ -201,9 +209,9 @@ grammars:
     revision: 75b3874edb2dc714fb1fd77a32013d0f8699989f           # commit or tag
     location: tsx                   # directory holding src/, when not the repository root
     requires: [ecma, jsx, typescript]   # entries installed along with this one
-  crystal_doc:
-    url: https://github.com/shpeckman/tree-sitter-crystal-doc
-    revision: f6f4081a20978e266c52116e7ecf4bd0eb57b8c7
+  tree:
+    url: https://github.com/shpeckman/tree-sitter-tree
+    revision: 2a19c620d8466ff0d84b076b0eefbbc44f13fca3
     queries: queries                # take queries from this directory of the grammar's repository
   teal:
     url: https://github.com/euclidianAce/tree-sitter-teal
@@ -216,7 +224,7 @@ The entry name is the grammar's name: the library defines `tree_sitter_<name>`. 
 
 ## Spec fixture
 
-`require "treesitter/fixture"` (not loaded by `require "treesitter"`) adds `TreeSitter::Fixture`. It compiles bundled grammars with `cc` into a temporary directory on first use:
+`require "treesitter/fixture"` (not loaded by `require "treesitter"`) adds `TreeSitter::Fixture`. It compiles the C grammars in `spec/fixtures` with `cc` into a temporary directory on first use:
 
 ```crystal
 json = TreeSitter::Fixture.language("json")
@@ -225,13 +233,12 @@ TreeSitter::Fixture.library("tree")   # path of the compiled .so
 TreeSitter::Fixture.clean             # removes the compiled libraries
 ```
 
-The JSON grammar (`grammars/json`, MIT) comes from tree-sitter-json. The directory-tree grammar (`grammars/tree`) includes its `grammar.js` source, highlight queries, corpus tests, and a full example. Regenerate its ABI-14 parser with:
+The JSON grammar (`spec/fixtures/json`, MIT) comes from tree-sitter-json. The directory-tree grammar (`spec/fixtures/tree`) is the ABI-14 parser of shpeckman/tree-sitter-tree with its highlight queries, corpus tests and a full example. After that grammar changes, copy its `src/parser.c`, `queries`, `test` and `examples` into `spec/fixtures/tree/` and regenerate `grammars/tree/tree.cr`:
 
 ```sh
-cd grammars/tree
-npx --yes tree-sitter-cli@0.25.10 generate --abi 14 -o . grammar.js
+crystal run src/generate.cr -- --require ../../src/treesitter spec/fixtures/tree/parser.c grammars/tree/tree.cr
 ```
 
 ## License
 
-MIT. The bundled JSON grammar keeps its own MIT license in `grammars/json/LICENSE`.
+MIT. The bundled JSON grammar keeps its own MIT license in `spec/fixtures/json/LICENSE`.
