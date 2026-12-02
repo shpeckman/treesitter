@@ -2,6 +2,7 @@
 
 require "./tree_sitter/lib"
 require "./tree_sitter/error"
+require "./tree_sitter/allocator"
 require "./tree_sitter/values"
 require "./tree_sitter/language"
 require "./tree_sitter/tree"
@@ -14,6 +15,7 @@ require "./tree_sitter/query"
 require "./tree_sitter/grammar"
 require "./tree_sitter/highlight"
 require "./tree_sitter/tags"
+require "./tree_sitter/queries"
 require "./tree_sitter/language_configuration"
 require "./tree_sitter/assertion"
 

@@ -19,6 +19,7 @@ module TreeSitter
     # A cursor starting on *node*.
     def initialize(node : Node)
       @tree = node.tree
+      TreeSitter.allocating
       @raw = LibTreeSitter.ts_tree_cursor_new(node.to_unsafe)
     end
 
@@ -104,11 +105,15 @@ module TreeSitter
       LibTreeSitter.ts_tree_cursor_reset_to(pointerof(@raw), other.to_unsafe)
     end
 
-    # An independent cursor at the same place.
+    # An independent cursor at the same place, with the same starting node.
     def dup : TreeCursor
-      copy = TreeCursor.new(node)
-      copy.reset(self)
+      raw = LibTreeSitter.ts_tree_cursor_copy(pointerof(@raw))
+      copy = super
+      copy.raw = raw
       copy
+    end
+
+    protected def raw=(@raw : LibTreeSitter::TreeCursor)
     end
 
     # :nodoc:

@@ -142,6 +142,8 @@ lib LibTreeSitter
     Language
   end
 
+  fun ts_set_allocator(malloc : Void*, calloc : Void*, realloc : Void*, free : Void*)
+
   fun ts_parser_new : Void*
   fun ts_parser_delete(parser : Void*)
   fun ts_parser_set_language(parser : Void*, language : Void*) : Bool
@@ -224,6 +226,7 @@ lib LibTreeSitter
   fun ts_tree_cursor_current_descendant_index(cursor : TreeCursor*) : UInt32
   fun ts_tree_cursor_reset(cursor : TreeCursor*, node : Node)
   fun ts_tree_cursor_reset_to(cursor : TreeCursor*, source : TreeCursor*)
+  fun ts_tree_cursor_copy(cursor : TreeCursor*) : TreeCursor
 
   fun ts_query_new(language : Void*, source : UInt8*, length : UInt32, error_offset : UInt32*, error_type : QueryError*) : Void*
   fun ts_query_delete(query : Void*)

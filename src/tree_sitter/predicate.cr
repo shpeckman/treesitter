@@ -13,6 +13,12 @@ module TreeSitter
       SameLine
       # The node starts and ends on the same row (Helix).
       OneLine
+      # An ancestor's type is one of the values (Neovim).
+      HasAncestor
+      # The parent's type is one of the values (Neovim).
+      HasParent
+      # The node's text contains one of the values (Neovim).
+      Contains
     end
 
     # Predicate name → {test, negated, Lua pattern, any node}. Directives and unknown names are absent, so they are
@@ -42,7 +48,17 @@ module TreeSitter
       "not-same-line?"     => {Test::SameLine, true, false, false},
       "one-line?"          => {Test::OneLine, false, false, false},
       "not-one-line?"      => {Test::OneLine, true, false, false},
+      "has-ancestor?"      => {Test::HasAncestor, false, false, false},
+      "not-has-ancestor?"  => {Test::HasAncestor, true, false, false},
+      "has-parent?"        => {Test::HasParent, false, false, false},
+      "not-has-parent?"    => {Test::HasParent, true, false, false},
+      "contains?"          => {Test::Contains, false, false, false},
+      "not-contains?"      => {Test::Contains, true, false, false},
     }
+
+    # One use of a predicate registered with `Query#predicate`: its *name*, its first capture operand, if any, and
+    # its string operands in order.
+    record Call, name : String, capture : Int32?, values : Array(String)
 
     # Lua class letter → regular expression range; the uppercase letter negates it.
     LUA_CLASSES = {
@@ -73,21 +89,51 @@ module TreeSitter
 
     SET = "set!"
 
-    def self.list(query : Void*, pattern : Int32) : Array(Predicate)
+    # The built-in predicates of *pattern*, without those named in *custom*.
+    def self.list(query : Void*, pattern : Int32, custom : Enumerable(String) = [] of String) : Array(Predicate)
       found = [] of Predicate
-      each_group(query, pattern) { |group| build(query, group).try { |predicate| found << predicate } }
+      each_group(query, pattern) do |group|
+        head = group.first? || next
+        next if head.step_type.string? && custom.includes?(string(query, head.value_id))
+        build(query, group).try { |predicate| found << predicate }
+      end
       found
     end
 
-    # A capture operand (`#set! @x key value`) is skipped; a key without a value maps to "".
-    def self.properties(query : Void*, pattern : Int32) : Hash(String, String)
-      found = {} of String => String
+    # The uses in *pattern* of the predicates named in *custom*.
+    def self.calls(query : Void*, pattern : Int32, custom : Enumerable(String)) : Array(Call)
+      found = [] of Call
+      each_group(query, pattern) do |group|
+        head = group.first? || next
+        next unless head.step_type.string?
+        name = string(query, head.value_id)
+        next unless custom.includes?(name)
+        capture = group[1..].find(&.step_type.capture?).try(&.value_id.to_i)
+        values = group[1..].select(&.step_type.string?).map { |step| string(query, step.value_id) }
+        found << Call.new(name, capture, values)
+      end
+      found
+    end
+
+    # The `#set!` groups of *pattern* in order: the capture the setting is for (`#set! @x key value`), if any, the
+    # key and the value: "" for a key without one, `@name` for a capture (`#set! @x url @x`).
+    def self.settings(query : Void*, pattern : Int32, names : Array(String)) : Array({String?, String, String})
+      found = [] of {String?, String, String}
       each_group(query, pattern) do |group|
         head = group.first? || next
         next unless head.step_type.string? && string(query, head.value_id) == SET
-        words = group[1..].select(&.step_type.string?).map { |step| string(query, step.value_id) }
-        key = words.first? || next
-        found[key] = words[1]? || ""
+        operands = group[1..]
+        capture = nil
+        if (first = operands.first?) && first.step_type.capture?
+          capture = names[first.value_id]
+          operands = operands[1..]
+        end
+        key_step = operands.first? || next
+        next unless key_step.step_type.string?
+        value = operands[1]?.try do |step|
+          step.step_type.capture? ? "@#{names[step.value_id]}" : string(query, step.value_id)
+        end
+        found << {capture, string(query, key_step.value_id), value || ""}
       end
       found
     end
@@ -208,6 +254,19 @@ module TreeSitter
                  node.start_point.row == (other || return true).start_point.row
                in .one_line?
                  node.start_point.row == node.end_point.row
+               in .has_ancestor?
+                 ancestor = node.parent
+                 found = false
+                 while ancestor
+                   break found = true if @values.includes?(ancestor.type)
+                   ancestor = ancestor.parent
+                 end
+                 found
+               in .has_parent?
+                 node.parent.try { |parent| @values.includes?(parent.type) } || false
+               in .contains?
+                 text = text_of(node, source)
+                 @values.any? { |value| text.includes?(value) }
                end
       result != @negated
     end

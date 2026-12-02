@@ -77,3 +77,50 @@ describe TreeSitter::Query do
     names.uniq.should eq(["value"])
   end
 end
+
+describe "TreeSitter::Query predicates" do
+  tree = TreeSitter::Parser.new(JSON_GRAMMAR).parse(QUERY_TEXT)
+  root = tree.root
+
+  numbers = ->(source : String) {
+    found = [] of String
+    TreeSitter::Query.new(JSON_GRAMMAR, source).each_capture(root, QUERY_TEXT) do |capture|
+      found << QUERY_TEXT.byte_slice(capture.node.start_byte, capture.node.end_byte - capture.node.start_byte)
+    end
+    found
+  }
+
+  it "tests ancestors and parents by type" do
+    numbers.call(%(((number) @n (#has-ancestor? @n object pair)))).should eq(["1", "2"])
+    numbers.call(%(((number) @n (#has-ancestor? @n array)))).should eq(["1"])
+    numbers.call(%(((number) @n (#not-has-ancestor? @n array)))).should eq(["2"])
+    numbers.call(%(((number) @n (#has-parent? @n pair)))).should eq(["2"])
+    numbers.call(%(((number) @n (#not-has-parent? @n pair)))).should eq(["1"])
+  end
+
+  it "tests whether the text contains a string" do
+    numbers.call(%(((string) @s (#contains? @s "x" "c")))).should eq([%("x"), %("c")])
+    numbers.call(%(((string) @s (#not-contains? @s "x" "c")))).should eq([%("a"), %("b")])
+  end
+
+  it "evaluates registered predicates in place of unknown and built-in ones" do
+    query = TreeSitter::Query.new(JSON_GRAMMAR,
+      %(((number) @n (#parity? @n "even")) ((string) @s (#eq? @s "\\"a\\"")) ((pair) @p (#is? local))))
+    seen = [] of {Array(String), Array(String)}
+    count = -> {
+      found = [] of String
+      query.each_match(root, QUERY_TEXT) { |match| found << match.captures.first.node.type }
+      found.sort
+    }
+    count.call.should eq(["number", "number", "pair", "pair", "pair", "string"])
+    query.predicate("parity?") do |nodes, arguments, source|
+      seen << {nodes.map(&.type), arguments}
+      nodes.all? { |node| source.text(node.start_byte, node.end_byte).to_i.even? == (arguments[0] == "even") }
+    end
+    query.predicate("is?") { |nodes, arguments| nodes.empty? && arguments != ["local"] }
+    count.call.should eq(["number", "string"])
+    seen.should eq([{["number"], ["even"]}, {["number"], ["even"]}])
+    query.predicate("eq?") { true }
+    count.call.should eq(["number", "string", "string", "string", "string"])
+  end
+end

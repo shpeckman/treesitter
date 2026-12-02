@@ -211,6 +211,19 @@ describe TreeSitter::TreeCursor do
     cursor.node.type.should eq("{")
     cursor.depth.should eq(2)
   end
+
+  it "copies a cursor with its starting node" do
+    pair = tree.root.named_child(0).not_nil!.named_child(0).not_nil!
+    cursor = pair.walk
+    cursor.goto_first_child
+    copy = cursor.dup
+    cursor.goto_next_sibling
+    copy.node.type.should eq("string")
+    copy.goto_parent.should be_true
+    copy.node.should eq(pair)
+    copy.goto_parent.should be_false
+    cursor.node.type.should eq(":")
+  end
 end
 
 describe TreeSitter::Language do

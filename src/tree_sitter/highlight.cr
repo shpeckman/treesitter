@@ -30,6 +30,21 @@ module TreeSitter
       @highlight_indices = Array(Int32?).new(@query.capture_names.size, nil)
     end
 
+    # The configuration of the installed grammar *name* (`Language.load`) with its installed highlights, injections
+    # and locals queries (`Queries.read`), configured with *highlight_names*. Raises `Error` when the grammar or its
+    # highlights query is not installed, and `QueryError` where the grammar rejects a query.
+    #
+    # ```
+    # config = TreeSitter::HighlightConfiguration.load("lua", ["keyword", "string", "function"])
+    # ```
+    def self.load(name : String, highlight_names : Array(String)) : HighlightConfiguration
+      highlights = Queries.read(name, "highlights") || raise Error.new("cannot find highlights query for #{name}")
+      config = new(Language.load(name), highlights, Queries.read(name, "injections") || "",
+        Queries.read(name, "locals") || "", name)
+      config.configure(highlight_names)
+      config
+    end
+
     # Maps capture names to *names*: a capture gets the name with the most dot-separated parts that all occur in
     # it (`function.builtin` gets `function.builtin`, or `function` when only that is given). Captures that match
     # none are not highlighted.
@@ -74,7 +89,8 @@ module TreeSitter
   # end
   # ```
   #
-  # A node takes the highlight of the first pattern that captures it. A reference to a local variable takes the
+  # A node takes the highlight of the pattern with the highest `priority` property that captures it (`(#set!
+  # priority 110)`, 100 by default), of the first such pattern on a tie. A reference to a local variable takes the
   # highlight of its definition; `(#is? local)` and `(#is-not? local)` limit a pattern to nodes that are or are not
   # local: definitions and references that resolve to one.
   #
@@ -84,9 +100,14 @@ module TreeSitter
   # `injection.parent` for the current and the enclosing language.
   # `(#offset! @injection.content start_row start_column end_row end_column)` moves the injected text's start and
   # end by those rows and columns, as in Neovim, to leave out comment delimiters.
+  #
+  # The `conceal` and `url` properties of the pattern that gives a node its highlight come with its `Start` event,
+  # for the caller to display.
   class Highlighter
-    # A highlight begins; *highlight* indexes `HighlightConfiguration#highlight_names`.
-    record Start, highlight : Int32
+    # A highlight begins; *highlight* indexes `HighlightConfiguration#highlight_names`. *conceal* is the text to show
+    # instead of the highlighted text (`""` hides it), from `(#set! conceal "…")`; *url* is the link the text stands
+    # for, from `(#set! url "…")`, or the text of a capture with `(#set! @label url @target)`.
+    record Start, highlight : Int32, conceal : String? = nil, url : String? = nil
     # The innermost open highlight ends.
     record End
     # The text from *start_byte* to *end_byte* (exclusive), inside the open highlights.
@@ -97,10 +118,16 @@ module TreeSitter
 
     # Injections nest at most this deep.
     MAX_DEPTH = 32
+    # The priority of a pattern without a `priority` property.
+    DEFAULT_PRIORITY = 100
 
     private record NodeKey, id : Void*, start_byte : Int32, end_byte : Int32
 
-    private record Span, start_byte : Int32, end_byte : Int32, highlight : Int32, depth : Int32, order : Int32
+    private record Span, start_byte : Int32, end_byte : Int32, highlight : Int32, depth : Int32, order : Int32,
+      conceal : String?, url : String?
+
+    # The highlight chosen for a node so far: the priority that chose it and its span, if it has one.
+    private record Choice, priority : Int32, span : Int32?
 
     private class Local
       getter name : String
@@ -164,8 +191,8 @@ module TreeSitter
       # Local nodes (definitions and resolved references) by identity, with the highlight they take.
       locals = {} of NodeKey => Int32?
       pending = nil
-      last = nil
-      query.each_capture(tree.root, source) do |capture|
+      chosen = {} of NodeKey => Choice
+      query.each_capture_in_match(tree.root, StringSource.new(source), nil, nil) do |capture, peers|
         node = capture.node
         range = node.range
         key = NodeKey.new(node.to_unsafe.id, range.begin, range.end)
@@ -187,17 +214,40 @@ module TreeSitter
           end
           next
         end
-        next if last == key
         local = locals.has_key?(key)
         next unless query.property_predicates(capture.pattern).all? { |test| test.key != "local" || test.positive == local }
-        last = key
+        properties = query.properties(capture.pattern, capture.name)
+        priority = properties["priority"]?.try(&.to_i?) || DEFAULT_PRIORITY
+        previous = chosen[key]?
+        next if previous && previous.priority >= priority
         highlight = locals[key]? || config.highlight_index(capture.id)
-        next unless highlight
-        if (definition = pending) && definition.range == range && definition.highlight.nil?
+        unless highlight
+          chosen[key] = Choice.new(priority, nil) unless previous
+          next
+        end
+        if (definition = pending) && definition.range == range && (definition.highlight.nil? || previous)
           definition.highlight = highlight
         end
-        spans << Span.new(range.begin, range.end, highlight, depth, spans.size)
+        span = Span.new(range.begin, range.end, highlight, depth, spans.size, properties["conceal"]?,
+          url(properties["url"]?, peers, query, tree, source))
+        if previous && (index = previous.span)
+          spans[index] = span.copy_with(order: spans[index].order)
+          chosen[key] = Choice.new(priority, index)
+        else
+          chosen[key] = Choice.new(priority, spans.size)
+          spans << span
+        end
       end
+    end
+
+    # The url a `url` property gives: its value, or the text of the capture it names (`@target`) in the match.
+    private def url(value : String?, peers : Slice(LibTreeSitter::QueryCapture), query : Query, tree : Tree,
+                    source : String) : String?
+      return value unless value && value.starts_with?('@')
+      id = query.capture_names.index(value[1..]) || return nil
+      raw = peers.find(&.index.==(id)) || return nil
+      node = Node.new(raw.node, tree)
+      text(source, node.range)
     end
 
     # The innermost definition of *name* visible from the scope stack, `nil` when there is none.
@@ -355,7 +405,7 @@ module TreeSitter
         (open.size - common).times { events << End.new }
         open = open[0, common]
         active[common..].each do |span|
-          events << Start.new(span.highlight)
+          events << Start.new(span.highlight, span.conceal, span.url)
           open << span
         end
         last = events.last?

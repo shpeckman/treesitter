@@ -248,3 +248,44 @@ describe TreeSitter::TagsConfiguration do
     error.offset.should eq(1)
   end
 end
+
+describe "TreeSitter::Highlighter properties" do
+  it "highlights a node with its highest-priority pattern" do
+    config = TreeSitter::HighlightConfiguration.new(JSON_GRAMMAR, <<-SCM)
+      (string) @string
+      ((string) @property (#set! priority 110))
+      (number) @number
+      ((number) @string (#set! priority 90))
+      SCM
+    config.configure(["string", "property", "number"])
+    text = %(["a", 1])
+    render(config, text, TreeSitter::Highlighter.new.highlight(config, text))
+      .should eq(%([<property>"a"</property>, <number>1</number>]))
+  end
+
+  it "passes conceal and url on start events" do
+    config = TreeSitter::HighlightConfiguration.new(JSON_GRAMMAR, <<-SCM)
+      ((pair key: (string) @property value: (string) @string)
+        (#set! @property url @string) (#set! conceal "*"))
+      ((number) @number (#set! url "https://example.com"))
+      SCM
+    config.configure(["property", "string", "number"])
+    text = %({"k": "v", "n": 1})
+    starts = TreeSitter::Highlighter.new.highlight(config, text).select(TreeSitter::Highlighter::Start)
+    starts.map { |start| {config.highlight_names[start.highlight], start.conceal, start.url} }.should eq([
+      {"property", "*", %("v")},
+      {"string", "*", nil},
+      {"number", nil, "https://example.com"},
+    ])
+  end
+end
+
+describe "TreeSitter::Query#properties" do
+  it "gives capture settings over pattern settings" do
+    query = TreeSitter::Query.new(JSON_GRAMMAR, %(((pair key: (_) @k value: (_) @v) (#set! a "1") (#set! @k a "2") (#set! @v b @k))))
+    query.properties(0).should eq({"a" => "2", "b" => "@k"})
+    query.properties(0, "k").should eq({"a" => "2"})
+    query.properties(0, "v").should eq({"a" => "1", "b" => "@k"})
+    query.properties(0, "other").should eq({"a" => "1"})
+  end
+end

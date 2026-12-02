@@ -106,7 +106,7 @@ For debugging, `parser.logger = ->(type : TreeSitter::Parser::LogType, message :
 
 `node.to_s` is the node's S-expression, `(document (array (number)))`, with field names. After `Tree#edit`, nodes kept from the old tree hold old positions; `node.edit(edit)` returns the node with the same change applied.
 
-`node.walk` (or `tree.walk`) returns a `TreeCursor`, the fastest way to visit many nodes. Its `goto_first_child`, `goto_last_child`, `goto_next_sibling`, `goto_previous_sibling` and `goto_parent` return whether they moved; `goto_first_child_for(byte)` or `(point)` moves to the first child containing or after the position and returns its index (`nil` if none); `goto_descendant(index)` moves to a descendant by its preorder index. `node`, `field_name`, `field_id`, `depth` and `descendant_index` describe the current position; `reset(node)` and `reset(other_cursor)` move it, and `dup` copies it. A cursor never leaves the node it started on.
+`node.walk` (or `tree.walk`) returns a `TreeCursor`, the fastest way to visit many nodes. Its `goto_first_child`, `goto_last_child`, `goto_next_sibling`, `goto_previous_sibling` and `goto_parent` return whether they moved; `goto_first_child_for(byte)` or `(point)` moves to the first child containing or after the position and returns its index (`nil` if none); `goto_descendant(index)` moves to a descendant by its preorder index. `node`, `field_name`, `field_id`, `depth` and `descendant_index` describe the current position; `reset(node)` and `reset(other_cursor)` move it, and `dup` copies it with its position and starting node. A cursor never leaves the node it started on.
 
 ```crystal
 cursor = tree.walk
@@ -128,6 +128,22 @@ end
 | `next_state(state, symbol)` | The parse state after *symbol*, 0 for none or an unknown state or symbol |
 | `valid_symbols(state)` | Symbols that may come next, for completion or error messages: `language.valid_symbols(node.next_parse_state)` |
 | `version` | The grammar's `SemanticVersion` (ABI 15), `nil` when not given |
+
+### Query files
+
+`Queries.read(language, kind)` returns the installed `kind` query (`"highlights"`, `"injections"`, `"locals"`, `"folds"`, …) of a language, or `nil`. It searches `Queries.directories` for `<directory>/<language>/<kind>.scm`, the layout of Neovim and Helix runtime directories; the default is `$XDG_DATA_HOME/tree-sitter/queries` (else `~/.local/share/tree-sitter/queries`), where the grammar registry installs queries. `Queries.paths(language, kind)` lists the files found. An unreadable file raises `Error`.
+
+```crystal
+TreeSitter::Queries.directories << "/usr/share/nvim/runtime/queries"
+highlights = TreeSitter::Queries.read("lua", "highlights")
+```
+
+The first directory holding a file wins. Leading comment lines combine files, as in Neovim:
+
+- `; inherits: c,cpp` puts the same kind of query of those languages first, recursively; each language is read once. `; inherits: (c)` inherits `c` only when the file is read for its own language, not when another language inherits it.
+- `; extends` appends the file to the one found in an earlier directory instead of replacing it.
+
+`HighlightConfiguration.load(name, highlight_names)` loads the grammar with `Language.load(name)` and its installed highlights, injections and locals, configured with the names; it raises `Error` when the grammar or its highlights query is missing.
 
 ### Queries
 
@@ -182,13 +198,30 @@ Helix's node predicates test the captured nodes instead of their text:
 | `#same-line? @a @b`   | Both nodes start on the same row         |
 | `#one-line? @a`       | The node starts and ends on the same row |
 
+Neovim's node predicates:
+
+| Predicate                       | Passes when                                       |
+|---------------------------------|---------------------------------------------------|
+| `#has-ancestor? @a "t1" "t2"`   | An ancestor of the node has one of the types      |
+| `#has-parent? @a "t1" "t2"`     | The node's parent has one of the types            |
+| `#contains? @a "x" "y"`         | The node's text contains one of the strings       |
+
 `#is?` and `#is-not?` filter only in `Highlighter` (`(#is? local)`); `Query` returns them through `property_predicates`.
 
-Each predicate has a `not-` form (`#not-eq?`, …). A quantified capture (`(string)+ @a`) passes when every one of its nodes passes; the `any-` forms of the text predicates (`#any-eq?`, `#any-not-eq?`, `#any-match?`, `#any-lua-match?`, …) pass when one node does. A capture missing from the match passes. Directives (`#set!`, `#make-range!`), unknown predicates and a `#match?` whose expression does not compile are skipped, so the match is reported as if they were absent.
+`query.predicate(name) { |nodes, arguments, source| … }` evaluates predicate *name* with the block in later runs, in place of a built-in predicate of that name or of skipping an unknown one; `"is?"` makes `Query` filter `#is?`. The block gets the nodes of the predicate's first capture in the match (empty when it names none), its string arguments and the `Source`, and returns whether the match passes:
+
+```crystal
+query.predicate("starts-with?") do |nodes, arguments, source|
+  nodes.all? { |node| source.text(node.start_byte, node.end_byte).starts_with?(arguments[0]) }
+end
+```
+
+Each predicate has a `not-` form (`#not-eq?`, …). A quantified capture (`(string)+ @a`) passes when every one of its nodes passes; the `any-` forms of the text predicates (`#any-eq?`, `#any-not-eq?`, `#any-match?`, `#any-lua-match?`, …) pass when one node does. A capture missing from the match passes. Directives (`#set!`, `#make-range!`), unknown predicates not registered with `predicate` and a `#match?` whose expression does not compile are skipped, so the match is reported as if they were absent.
 
 `query.properties(pattern)` holds the `#set!` directives of a pattern as key → value (`""` when a key is set without
 one): `(#set! injection.language "lua")` gives `{"injection.language" => "lua"}`. Read it with `match.pattern` or
-`capture.pattern`.
+`capture.pattern`. `query.properties(pattern, capture)` holds those that apply to one capture: the pattern's, overridden
+by those set for the capture (`(#set! @link url "x")`). A capture as value is kept as `"@name"`.
 
 ### Highlighting
 
@@ -207,7 +240,7 @@ TreeSitter::Highlighter.new.highlight(config, text) { |name| configs[name]? }.ea
 end
 ```
 
-A node takes the highlight of the first pattern that captures it; captures starting with `_` are ignored.
+A node takes the highlight of the pattern with the highest `priority` that captures it (`(#set! priority 110)`; `Highlighter::DEFAULT_PRIORITY`, 100, without one), the first such pattern on a tie; captures starting with `_` are ignored. The `conceal` and `url` properties of that pattern come with its `Start` event: `start.conceal` is the text to show instead (`""` hides it), `start.url` the link, from `(#set! url "…")` or, with `(#set! @label url @target)`, the text of the `@target` capture.
 
 Locals: `@local.scope` opens a scope (`(#set! local.scope-inherits false)` hides the enclosing ones), `@local.definition` defines a name and `@local.reference` refers to one; a reference takes the highlight of its definition, and `(#is? local)` / `(#is-not? local)` restrict a pattern to nodes that are or are not local: definitions and references that resolve to a definition.
 
@@ -230,7 +263,7 @@ end
 
 ### Language configuration
 
-`LanguageConfiguration.load("path/to/tree-sitter.json")` reads the `grammars` of a grammar repository: `name`, `scope`, `directory`, `file_types`, the absolute paths of its `highlights`, `injections`, `locals` and `tags` queries (from the file, else `queries/<kind>.scm` when present; never read), and `injection_regex`, `first_line_regex`, `content_regex`. `parse(json, root)` reads text instead; invalid input raises `Error`.
+`LanguageConfiguration.load("path/to/tree-sitter.json")` reads the `grammars` of a grammar repository: `name`, `scope`, `directory`, `file_types`, the absolute paths of its `highlights`, `injections`, `locals` and `tags` queries (from the file, else `queries/<kind>.scm` when present), and `injection_regex`, `first_line_regex`, `content_regex`. `parse(json, root)` reads text instead; invalid input raises `Error`. `config.query("highlights")` reads the files of a kind (`"highlights"`, `"injections"`, `"locals"`, `"tags"`) and joins them, or returns `nil`; an unreadable file raises `Error`.
 
 ```crystal
 configs = TreeSitter::LanguageConfiguration.load("tree-sitter-ruby/tree-sitter.json")
@@ -294,6 +327,24 @@ pair.key     # Json::String
 pair.value   # Json::Value (a supertype alias)
 ```
 
+
+### Memory allocation
+
+`TreeSitter.allocator = TreeSitter::Allocator.new(malloc:, calloc:, realloc:, free:)` makes the runtime allocate parsers, trees, queries and cursors with those functions, to count or limit memory; `nil` restores the C library's. Set it first thing in the program: once a `Parser`, `Query`, `TreeCursor` or `Language#valid_symbols` has allocated, setting it raises `Error`, as memory must be freed by the allocator that allocated it. Each proc is called from C: it must not be a closure (`ArgumentError`), raise, or return a null pointer.
+
+```crystal
+module Usage
+  class_property calls = 0
+end
+
+TreeSitter.allocator = TreeSitter::Allocator.new(
+  malloc: ->(size : LibC::SizeT) { Usage.calls += 1; LibC.malloc(size) },
+  calloc: ->(count : LibC::SizeT, size : LibC::SizeT) {
+    LibC.malloc(count * size).tap(&.as(UInt8*).clear(count * size))
+  },
+  realloc: ->(pointer : Void*, size : LibC::SizeT) { LibC.realloc(pointer, size) },
+  free: ->(pointer : Void*) { LibC.free(pointer) })
+```
 
 ## Grammar registry
 

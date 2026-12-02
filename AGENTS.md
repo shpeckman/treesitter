@@ -8,8 +8,11 @@ the common predicates, `Highlighter` (locals, injections), `TagsConfiguration`,
 tests). Crystal >= 1.21 and a C compiler (`cc`,
 or `CC`): the Tree-sitter runtime v0.25.2 is vendored in `ext/tree-sitter`
 and compiled to `ext/tree-sitter.o` when a program links it; no system
-libtree-sitter is used. No query-file discovery: callers load `.scm` text
-themselves (`LanguageConfiguration` gives paths, never reads them). The full API is in `README.md`.
+libtree-sitter is used. Installed query files are found with
+`TreeSitter::Queries.read(language, kind)` (Neovim layout, `; inherits:` and
+`; extends`); `LanguageConfiguration#query(kind)` reads a grammar
+repository's. A custom allocator can be set with `TreeSitter.allocator=`.
+The full API is in `README.md`.
 
 ## Install and require
 
@@ -116,14 +119,19 @@ tools/grammars.sh -r other.yml list   # another registry
   right after the run.
 - Predicates supported: `eq?`, `match?`/`vim-match?` (PCRE), `lua-match?`,
   `any-of?`, Helix's `kind-eq?` (node type), `same-line?` (start rows) and
-  `one-line?`, and their `not-` forms. A quantified capture passes when all
+  `one-line?`, Neovim's `has-ancestor?`/`has-parent?` (node types) and
+  `contains?` (substring), and their `not-` forms. A quantified capture passes when all
   its nodes pass; `any-eq?`, `any-match?`, `any-vim-match?`, `any-lua-match?`
   (and `any-not-…`) pass when one does. A capture missing from the match
   passes.
   Directives (`#set!`, `#make-range!`), unknown predicates and a `#match?`
   whose expression does not compile are skipped, as if absent.
+  `Query#predicate(name) { |nodes, arguments, source| Bool }` evaluates a
+  predicate (unknown or built-in, e.g. `"is?"`) in later runs; *nodes* are
+  those of its first capture in the match, `[]` when none.
   `Query#properties(pattern)` holds the `#set!` key → value (`""` without a
-  value).
+  value); `#properties(pattern, capture)` adds `(#set! @capture key value)`
+  overrides. A capture value is stored as `"@name"`.
 - `TreeSitter::Source` (`text(from, to)` by bytes) feeds predicate text;
   include it in a line buffer to avoid building the whole document. A
   `String` argument is wrapped in `StringSource`.
@@ -133,12 +141,25 @@ tools/grammars.sh -r other.yml list   # another registry
   closes the duplicate. The default included region ends at `Int32::MAX`.
 - `Node#edit(edit)` returns the adjusted node; the receiver is unchanged.
 - `TreeCursor` never leaves the node it started on; `goto_*` return `Bool`,
-  `goto_first_child_for` the child index or `nil`.
+  `goto_first_child_for` the child index or `nil`. `#dup` keeps the starting
+  node.
 - `Query#each_capture`/`#each_match` take `containing:` (captured nodes must
   lie inside; emulated, the runtime 0.25 has no containing range), and
   `max_start_depth=`, `timeout=` (then `timed_out?`) apply to later runs.
-  `#is?`/`#is-not?` do not filter in `Query`, only in `Highlighter`, where
-  `local` means a `@local.definition` or a reference that resolves to one.
+  `#is?`/`#is-not?` do not filter in `Query` unless registered with
+  `Query#predicate`; `Highlighter` filters `local`: a `@local.definition` or
+  a reference that resolves to one.
+- `Highlighter`: per node, the pattern with the highest `(#set! priority N)`
+  wins (default 100, first on a tie). `Highlighter::Start#conceal` and `#url`
+  carry that pattern's `conceal`/`url` (`(#set! @a url @b)` → text of `@b`).
+- `Queries.directories` defaults to `${XDG_DATA_HOME:-~/.local/share}/tree-sitter/queries`;
+  the first directory holding `<language>/<kind>.scm` wins, later ones with
+  `; extends` append. `; inherits: (x)` applies only to the language read,
+  not when inherited. `HighlightConfiguration.load(name, names)` combines
+  `Language.load` and `Queries.read`.
+- `TreeSitter.allocator=` must run before any `Parser`, `Query`,
+  `TreeCursor` or `Language#valid_symbols`; procs must not be closures, raise
+  or return null.
 - `Highlighter` applies `(#offset! @injection.content sr sc er ec)` (Neovim
   row/column deltas) to injected text; other directives are ignored there.
   Overlapping regions of a combined injection are merged.
@@ -180,6 +201,6 @@ tools/grammars.sh -r other.yml list   # another registry
 
 | Exception                  | When                                                                                                                                           |
 |----------------------------|------------------------------------------------------------------------------------------------------------------------------------------------|
-| `TreeSitter::Error`        | grammar not found ("cannot find grammar <name>"), library cannot open, missing symbol, unsupported ABI, parser rejects a grammar or regions, a parse that does not finish, invalid `tree-sitter.json` or `node-types.json` (syntax or shape), an invalid `#strip!` regex, a typed node's required field missing |
+| `TreeSitter::Error`        | grammar not found ("cannot find grammar <name>"), library cannot open, missing symbol, unsupported ABI, parser rejects a grammar or regions, a parse that does not finish, invalid `tree-sitter.json` or `node-types.json` (syntax or shape), an invalid `#strip!` regex, a typed node's required field missing, an unreadable query file ("cannot read query file"), `HighlightConfiguration.load` without a highlights query, `TreeSitter.allocator=` after the runtime allocated |
 | `TreeSitter::QueryError`   | `Query.new` with a query the grammar rejects; `#kind` (`Syntax`, `NodeType`, `Field`, `Capture`, `Structure`, `Language`) and byte `#offset` (for `HighlightConfiguration`/`TagsConfiguration`, in the query text that holds the error) |
-| `ArgumentError`            | `Query#match_limit=` below 1 ("match limit must be at least 1")                                                                                |
+| `ArgumentError`            | `Query#match_limit=` below 1 ("match limit must be at least 1"), `Allocator.new` with a closure, `LanguageConfiguration#query` with an unknown kind |

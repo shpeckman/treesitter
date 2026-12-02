@@ -168,6 +168,7 @@ module TreeSitter
     # ```
     def valid_symbols(state : Int32) : Array(Int32)
       found = [] of Int32
+      TreeSitter.allocating
       iterator = LibTreeSitter.ts_lookahead_iterator_new(@pointer, state.to_u16)
       return found if iterator.null?
       begin

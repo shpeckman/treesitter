@@ -4,13 +4,13 @@ require "json"
 
 module TreeSitter
   # One grammar entry of a grammar repository's `tree-sitter.json`: the file types, regexes and query files that
-  # pick and highlight a language. Query paths are absolute and are not read; load the `.scm` text yourself.
+  # pick and highlight a language. Query paths are absolute; `#query` reads them.
   #
   # ```
   # configs = TreeSitter::LanguageConfiguration.load("tree-sitter-ruby/tree-sitter.json")
   # if config = TreeSitter::LanguageConfiguration.detect(configs, "Rakefile")
   #   language = config.load_language
-  #   highlights = config.highlights.map { |path| File.read(path) }.join('\n')
+  #   highlights = config.query("highlights")
   # end
   # ```
   class LanguageConfiguration
@@ -94,6 +94,24 @@ module TreeSitter
     # Loads the grammar with `Language.load`.
     def load_language : Language
       Language.load(@name)
+    end
+
+    # The text of the *kind* query files (`"highlights"`, `"injections"`, `"locals"` or `"tags"`), joined in order,
+    # `nil` when there are none. Raises `Error` when a file cannot be read and `ArgumentError` for another *kind*.
+    def query(kind : String) : String?
+      paths = case kind
+              when "highlights" then @highlights
+              when "injections" then @injections
+              when "locals"     then @locals
+              when "tags"       then @tags
+              else                   raise ArgumentError.new("unknown query kind #{kind}")
+              end
+      return nil if paths.empty?
+      paths.join('\n') do |path|
+        File.read(path)
+      rescue error : IO::Error
+        raise Error.new("cannot read query file #{path}: #{error.message}")
+      end
     end
 
     # Given paths (a string or an array) or the default `queries/<kind>.scm` when that file exists.

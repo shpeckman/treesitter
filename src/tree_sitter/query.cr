@@ -63,6 +63,7 @@ module TreeSitter
     def initialize(@language : Language, source : String)
       offset = 0_u32
       kind = LibTreeSitter::QueryError::None
+      TreeSitter.allocating
       @pointer = LibTreeSitter.ts_query_new(@language, source, source.bytesize.to_u32, pointerof(offset), pointerof(kind))
       raise QueryError.new(offset.to_i, QueryError::Kind.new(kind.value), source) if @pointer.null?
       @capture_names = Array.new(LibTreeSitter.ts_query_capture_count(@pointer).to_i) do |id|
@@ -71,11 +72,49 @@ module TreeSitter
       end
       @pattern_count = LibTreeSitter.ts_query_pattern_count(@pointer).to_i
       @predicates = Array(Array(Predicate)).new(@pattern_count) { |pattern| Predicate.list(@pointer, pattern) }
-      @properties = Array(Hash(String, String)).new(@pattern_count) { |pattern| Predicate.properties(@pointer, pattern) }
+      settings = Array.new(@pattern_count) { |pattern| Predicate.settings(@pointer, pattern, @capture_names) }
+      @properties = settings.map { |list| list.to_h { |(_, key, value)| {key, value} } }
+      @shared_properties = settings.map do |list|
+        list.compact_map { |(capture, key, value)| {key, value} unless capture }.to_h
+      end
+      @capture_properties = settings.map_with_index do |list, pattern|
+        scoped = {} of String => Hash(String, String)
+        list.each do |(capture, key, value)|
+          next unless capture
+          (scoped[capture] ||= @shared_properties[pattern].dup)[key] = value
+        end
+        scoped
+      end
       @property_predicates = Array(Array(PropertyPredicate)).new(@pattern_count) do |pattern|
         Predicate.property_predicates(@pointer, pattern, @capture_names)
       end
       @directives = Array(Array(Directive)).new(@pattern_count) { |pattern| Predicate.directives(@pointer, pattern, @capture_names) }
+      @calls = Array(Array(Predicate::Call)).new(@pattern_count) { [] of Predicate::Call }
+    end
+
+    @custom = {} of String => Proc(Array(Node), Array(String), Source, Bool)
+    @properties : Array(Hash(String, String))
+    @shared_properties : Array(Hash(String, String))
+    @capture_properties : Array(Hash(String, Hash(String, String)))
+
+    # Evaluates the predicate *name* (`"is?"`, `"has-type?"`) with the block in later runs, in place of a built-in
+    # predicate of that name or of skipping an unknown one. The block receives the nodes of the predicate's first
+    # capture in the match (empty when it names none or the match lacks it), its string arguments and the text, and
+    # returns whether the match passes.
+    #
+    # ```
+    # query.predicate("is?") { |_nodes, arguments, _source| arguments.first? != "local" }
+    # query.predicate("starts-with?") do |nodes, arguments, source|
+    #   nodes.all? { |node| source.text(node.start_byte, node.end_byte).starts_with?(arguments[0]) }
+    # end
+    # ```
+    def predicate(name : String, &block : Array(Node), Array(String), Source -> Bool) : Nil
+      @custom[name] = block
+      names = @custom.keys
+      @pattern_count.times do |pattern|
+        @predicates[pattern] = Predicate.list(@pointer, pattern, names)
+        @calls[pattern] = Predicate.calls(@pointer, pattern, names)
+      end
     end
 
     # :nodoc:
@@ -107,6 +146,12 @@ module TreeSitter
     # The `#set!` properties of *pattern* (`injection.language` → `"lua"`); a key set without a value maps to `""`.
     def properties(pattern : Int32) : Hash(String, String)
       @properties[pattern]
+    end
+
+    # The `#set!` properties of *pattern* that apply to *capture*: those set for the whole pattern and those set for
+    # the capture with `(#set! @capture key value)`, which win.
+    def properties(pattern : Int32, capture : String) : Hash(String, String)
+      @capture_properties[pattern][capture]? || @shared_properties[pattern]
     end
 
     # The `#is?` and `#is-not?` tests of *pattern*.
@@ -161,6 +206,12 @@ module TreeSitter
     # within it count.
     def each_capture(node : Node, source : Source, range : QueryRange? = nil, *, containing : QueryRange? = nil,
                      & : Capture ->) : Nil
+      each_capture_in_match(node, source, range, containing) { |capture| yield capture }
+    end
+
+    # `each_capture`, also yielding every capture of the match that holds the capture.
+    protected def each_capture_in_match(node : Node, source : Source, range : QueryRange?, containing : QueryRange?,
+                                        & : Capture, Slice(LibTreeSitter::QueryCapture) ->) : Nil
       run(node, range) do |cursor|
         match = LibTreeSitter::QueryMatch.new
         index = 0_u32
@@ -173,7 +224,8 @@ module TreeSitter
           end
           next unless passed
           raw = match.captures[index]
-          yield Capture.new(Node.new(raw.node, node.tree), raw.index.to_i, @capture_names[raw.index], match.pattern_index.to_i)
+          yield Capture.new(Node.new(raw.node, node.tree), raw.index.to_i, @capture_names[raw.index], match.pattern_index.to_i),
+            Slice.new(match.captures, match.capture_count.to_i)
         end
       end
     end
@@ -219,9 +271,15 @@ module TreeSitter
 
     private def passes?(match : LibTreeSitter::QueryMatch, tree : Tree, source : Source) : Bool
       predicates = @predicates[match.pattern_index]
-      return true if predicates.empty?
+      calls = @calls[match.pattern_index]
+      return true if predicates.empty? && calls.empty?
       captures = Slice.new(match.captures, match.capture_count.to_i)
-      predicates.all?(&.satisfied?(captures, tree, source))
+      predicates.all?(&.satisfied?(captures, tree, source)) && calls.all? do |call|
+        nodes = call.capture.try do |id|
+          captures.compact_map { |entry| Node.new(entry.node, tree) if entry.index == id }
+        end
+        @custom[call.name].call(nodes || [] of Node, call.values, source)
+      end
     end
 
     # Emulates the containing range of Tree-sitter 0.26, which the vendored runtime lacks.

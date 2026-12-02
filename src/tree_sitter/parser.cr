@@ -41,6 +41,7 @@ module TreeSitter
 
     # A parser for *language*; raises `Error` when the library rejects the grammar.
     def initialize(@language : Language)
+      TreeSitter.allocating
       @pointer = LibTreeSitter.ts_parser_new
       self.language = @language
     end

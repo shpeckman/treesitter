@@ -15,3 +15,32 @@ jobs:
       - uses: crystal-lang/install-crystal@v1
       - run: shards install
       - run: crystal spec
+
+  man:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: crystal-lang/install-crystal@v1
+      - run: shards install
+      - name: Build docv
+        run: |
+          git clone --depth 1 https://github.com/shpeckman/docv "$RUNNER_TEMP/docv"
+          cd "$RUNNER_TEMP/docv"
+          shards build docv
+          echo "$PWD/bin" >> "$GITHUB_PATH"
+      - name: Check man pages
+        shell: bash
+        # The .TH line holds the date and the shard version; the release bump
+        # changes the version after the pages were generated, so it is ignored.
+        run: |
+          docv gen-cr
+          stale=()
+          while read -r state page; do
+            if [[ $state != M ]] || ! cmp -s <(git show "HEAD:$page" | zcat | grep -v '^\.TH ') <(zcat "$page" | grep -v '^\.TH '); then
+              stale+=("$page")
+            fi
+          done < <(git status --porcelain --untracked-files=all -- man)
+          if (( ${#stale[@]} )); then
+            echo "::error::man pages are out of date; run docv gen-cr and commit: ${stale[*]}"
+            exit 1
+          fi
