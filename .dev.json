@@ -1,0 +1,3 @@
+{
+  "test": "crystal spec --threads 2"
+}

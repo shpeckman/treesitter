@@ -151,8 +151,8 @@ module TreeSitter
       else
         LibTreeSitter.ts_parser_set_logger(@pointer, LibTreeSitter::Logger.new)
         @logger_box = Pointer(Void).null
-    @reader_box = Pointer(Void).null
-    @cancel_box = Pointer(Void).null
+        @reader_box = Pointer(Void).null
+        @cancel_box = Pointer(Void).null
       end
       handler
     end

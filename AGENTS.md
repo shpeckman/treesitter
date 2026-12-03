@@ -155,7 +155,9 @@ tools/grammars.sh -r other.yml list   # another registry
 - `Queries.directories` defaults to `${XDG_DATA_HOME:-~/.local/share}/tree-sitter/queries`;
   the first directory holding `<language>/<kind>.scm` wins, later ones with
   `; extends` append. `; inherits: (x)` applies only to the language read,
-  not when inherited. `HighlightConfiguration.load(name, names)` combines
+  not when inherited. `Queries.read`/`.paths` take directories as an
+  optional third argument instead of the global list.
+  `HighlightConfiguration.load(name, names)` combines
   `Language.load` and `Queries.read`.
 - `TreeSitter.allocator=` must run before any `Parser`, `Query`,
   `TreeCursor` or `Language#valid_symbols`; procs must not be closures, raise

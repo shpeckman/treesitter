@@ -10,12 +10,12 @@ describe TreeSitter::Language do
   end
 
   it "finds and loads grammars from configured directories" do
-    root        = File.join(Dir.tempdir, "treesitter-language-spec-#{Process.pid}")
-    first       = File.join(root, "first")
-    second      = File.join(root, "second")
+    root = File.join(Dir.tempdir, "treesitter-language-spec-#{Process.pid}")
+    first = File.join(root, "first")
+    second = File.join(root, "second")
     system_path = File.join(first, "libtree-sitter-json.so")
-    short_path  = File.join(second, "json.so")
-    previous    = TreeSitter::Language.directories
+    short_path = File.join(second, "json.so")
+    previous = TreeSitter::Language.directories
     begin
       Dir.mkdir_p(first)
       Dir.mkdir_p(second)
@@ -113,7 +113,7 @@ describe TreeSitter::Parser do
 
   it "gives up a parse that runs past its timeout and parses normally afterwards" do
     parser = TreeSitter::Parser.new(JSON_GRAMMAR)
-    long   = "[" + (["1"] * 200_000).join(", ") + "]"
+    long = "[" + (["1"] * 200_000).join(", ") + "]"
     parser.parse(long, timeout: 0.seconds).should be_nil
     tree = parser.parse("[1, 2]", timeout: 1.second).not_nil!
     types(tree.root).should eq(%w(document array number number))
@@ -197,7 +197,7 @@ describe TreeSitter::Parser do
   end
 
   it "walks children and descendants in document order" do
-    root  = TreeSitter::Parser.new(JSON_GRAMMAR).parse(%({"a": [1, 2], "b": null})).root
+    root = TreeSitter::Parser.new(JSON_GRAMMAR).parse(%({"a": [1, 2], "b": null})).root
     array = root.named_descendant(7, 8).not_nil!.parent.not_nil!
     array.type.should eq("array")
 
@@ -233,7 +233,7 @@ describe TreeSitter::Parser do
   end
 
   it "stops a walk on break" do
-    root  = TreeSitter::Parser.new(JSON_GRAMMAR).parse("[1, 2, 3]").root
+    root = TreeSitter::Parser.new(JSON_GRAMMAR).parse("[1, 2, 3]").root
     found = root.each_descendant { |node| break node if node.type == "number" }
     found.not_nil!.range.should eq(1...2)
     first = root.named_child(0).not_nil!.each_child { |child| break child }

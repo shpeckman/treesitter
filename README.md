@@ -131,7 +131,7 @@ end
 
 ### Query files
 
-`Queries.read(language, kind)` returns the installed `kind` query (`"highlights"`, `"injections"`, `"locals"`, `"folds"`, …) of a language, or `nil`. It searches `Queries.directories` for `<directory>/<language>/<kind>.scm`, the layout of Neovim and Helix runtime directories; the default is `$XDG_DATA_HOME/tree-sitter/queries` (else `~/.local/share/tree-sitter/queries`), where the grammar registry installs queries. `Queries.paths(language, kind)` lists the files found. An unreadable file raises `Error`.
+`Queries.read(language, kind)` returns the installed `kind` query (`"highlights"`, `"injections"`, `"locals"`, `"folds"`, …) of a language, or `nil`. It searches `Queries.directories` for `<directory>/<language>/<kind>.scm`, the layout of Neovim and Helix runtime directories; the default is `$XDG_DATA_HOME/tree-sitter/queries` (else `~/.local/share/tree-sitter/queries`), where the grammar registry installs queries. `Queries.paths(language, kind)` lists the files found. Both take an optional third argument, the directories to search in place of `Queries.directories`. An unreadable file raises `Error`.
 
 ```crystal
 TreeSitter::Queries.directories << "/usr/share/nvim/runtime/queries"

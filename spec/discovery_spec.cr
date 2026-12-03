@@ -55,6 +55,20 @@ describe TreeSitter::Queries do
     end
   end
 
+  it "searches the directories passed instead of the global ones" do
+    with_temporary_directory("queries") do |root|
+      first = File.join(root, "first")
+      second = File.join(root, "second")
+      write_query(first, "json", "highlights", "(number) @first\n")
+      write_query(second, "json", "highlights", "(number) @second\n")
+      with_query_directories([first]) do
+        TreeSitter::Queries.read("json", "highlights", [second]).should eq("(number) @second\n")
+        TreeSitter::Queries.paths("json", "highlights", [second]).should eq([File.join(second, "json", "highlights.scm")])
+        TreeSitter::Queries.read("json", "highlights").should eq("(number) @first\n")
+      end
+    end
+  end
+
   it "appends extensions from later directories" do
     with_temporary_directory("queries") do |root|
       first = File.join(root, "first")

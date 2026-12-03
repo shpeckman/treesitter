@@ -32,29 +32,29 @@ module TreeSitter
     end
 
     # The text of *language*'s *kind* query (`"highlights"`, `"injections"`, `"locals"`, `"folds"`) with inherited
-    # queries before it and extensions after it, `nil` when no directory holds one. Raises `Error` when a file cannot
-    # be read.
-    def self.read(language : String, kind : String) : String?
+    # queries before it and extensions after it, `nil` when no directory holds one. Searches *directories*, `.directories`
+    # by default. Raises `Error` when a file cannot be read.
+    def self.read(language : String, kind : String, directories : Indexable(String) = self.directories) : String?
       parts = [] of String
-      collect(language, kind, false, Set(String).new, parts)
+      collect(language, kind, directories, false, Set(String).new, parts)
       parts.empty? ? nil : parts.join('\n')
     end
 
-    # The paths of *language*'s *kind* query in the searched directories, in order.
-    def self.paths(language : String, kind : String) : Array(String)
+    # The paths of *language*'s *kind* query in *directories*, `.directories` by default, in order.
+    def self.paths(language : String, kind : String, directories : Indexable(String) = self.directories) : Array(String)
       directories.compact_map do |directory|
         path = File.join(directory, language, "#{kind}.scm")
         path if File.file?(path)
       end
     end
 
-    private def self.collect(language : String, kind : String, inherited : Bool, seen : Set(String),
-                             parts : Array(String)) : Nil
+    private def self.collect(language : String, kind : String, directories : Indexable(String), inherited : Bool,
+                             seen : Set(String), parts : Array(String)) : Nil
       return unless seen.add?(language)
       base = nil
       extensions = [] of String
       parents = [] of String
-      paths(language, kind).each do |path|
+      paths(language, kind, directories).each do |path|
         text = read_file(path)
         extension = false
         text.each_line do |line|
@@ -77,7 +77,7 @@ module TreeSitter
           base = text
         end
       end
-      parents.each { |parent| collect(parent, kind, true, seen, parts) }
+      parents.each { |parent| collect(parent, kind, directories, true, seen, parts) }
       base.try { |text| parts << text }
       parts.concat(extensions)
     end

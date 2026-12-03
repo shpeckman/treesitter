@@ -116,7 +116,7 @@ describe TreeSitter::Generator do
       TreeSitter::Generator.generate(source, output, path: File.join(dir, "scanned.cr"), scanner: scanner)
       command = output.to_s[/`(sh -c .*)`/, 1].gsub("\\\"", "\"").gsub("\\\\", "\\")
         .gsub("\#{__DIR__}", dir)
-      run = ->{
+      run = -> {
         printed = IO::Memory.new
         status = Process.run(command, shell: true, output: printed, error: Process::Redirect::Close)
         {status.success?, printed.to_s.strip}
