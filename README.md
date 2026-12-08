@@ -259,7 +259,7 @@ config.tags(text).each do |tag|
 end
 ```
 
-`(#select-adjacent! @doc @name)` keeps the `@doc` nodes on the lines right above the name, `(#strip! @doc "^#\\s*")` removes the regex's matches from the documentation (`^` and `$` match at each line, `.` does not cross lines; a regex that does not compile raises `Error` from `TagsConfiguration.new`), and a match capturing `@ignore` is dropped. With locals, references to names defined in an enclosing `@local.scope` are not tagged.
+A pattern without `@name`, as in Helix's tags queries, tags the name itself: the tagged node is the name. `(#select-adjacent! @doc @name)` keeps the `@doc` nodes on the lines right above the name, `(#strip! @doc "^#\\s*")` removes the regex's matches from the documentation (`^` and `$` match at each line, `.` does not cross lines; a regex that does not compile raises `Error` from `TagsConfiguration.new`), and a match capturing `@ignore` is dropped. With locals, references to names defined in an enclosing `@local.scope` are not tagged.
 
 ### Language configuration
 

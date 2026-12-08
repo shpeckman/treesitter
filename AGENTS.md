@@ -181,7 +181,9 @@ tools/grammars.sh -r other.yml list   # another registry
   row/column deltas) to injected text; other directives are ignored there.
   Overlapping regions of a combined injection are merged.
 - `#strip!` regexes (tags) are multiline without dotall; an invalid one raises
-  `TreeSitter::Error` from `TagsConfiguration.new`.
+  `TreeSitter::Error` from `TagsConfiguration.new`. A tags pattern without
+  `@name` (Helix style) uses the tagged node as the name, so `Tag#range`
+  equals `#name_range`.
 - `Language#symbol_name`, `#symbol_type` return `nil` and `#subtypes` `[]`,
   `#next_state` 0 for out-of-range ids. `Language::ERROR_SYMBOL` (65535) is
   `"ERROR"`; `symbol("ERROR")` returns it, other unknown names `nil`.

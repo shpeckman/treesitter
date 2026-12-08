@@ -20,7 +20,7 @@ module TreeSitter
   # ```
   #
   # Patterns capture the tagged node as `@definition.<kind>` or `@reference.<kind>`, its name as `@name` and its
-  # documentation as `@doc`. `(#select-adjacent! @doc @name)` keeps only the `@doc` nodes on the lines right before
+  # documentation as `@doc`. Without `@name`, as in Helix's tags queries, the tagged node is the name. `(#select-adjacent! @doc @name)` keeps only the `@doc` nodes on the lines right before
   # the name, `(#strip! @doc "regex")` removes the matches of *regex* from the documentation, and matches that
   # capture `@ignore` are dropped. With locals, a reference to a name defined in an enclosing `@local.scope` is not
   # tagged.
@@ -94,10 +94,10 @@ module TreeSitter
       return nil if match["ignore"]
       tagged = match.captures.find { |capture| capture.name.starts_with?("definition.") || capture.name.starts_with?("reference.") }
       return nil unless tagged
-      name = match["name"] || return nil
+      node = tagged.node
+      name = match["name"] || node
       definition = tagged.name.starts_with?("definition.")
       kind = tagged.name.lchop(definition ? "definition." : "reference.")
-      node = tagged.node
       Tag.new(kind, definition, text(source, name.range), node.range, name.range, node.start_point, node.end_point,
         docs(match, name, source))
     end

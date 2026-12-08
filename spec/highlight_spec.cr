@@ -201,6 +201,12 @@ describe TreeSitter::TagsConfiguration do
     first.start_point.should eq(TreeSitter::Point.new(3, 0))
   end
 
+  it "takes the tagged node as the name without @name" do
+    config = TreeSitter::TagsConfiguration.new(JSON_GRAMMAR, "(pair key: (string (string_content) @definition.key))")
+    tag = config.tags(%({"ab": 1})).first
+    {tag.name, tag.range, tag.name_range}.should eq({"ab", 2...4, 2...4})
+  end
+
   it "drops references to locals" do
     locals = <<-SCM
       (object) @local.scope
