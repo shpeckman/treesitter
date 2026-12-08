@@ -316,6 +316,12 @@ module TreeSitter
       LibTreeSitter.ts_node_eq(@raw, other.to_unsafe)
     end
 
+    # Hashes the node consistently with `#==`, so nodes can key a `Hash` or fill a `Set`.
+    def hash(hasher)
+      hasher = @raw.id.address.hash(hasher)
+      @raw.tree.address.hash(hasher)
+    end
+
     # :nodoc:
     def to_unsafe : LibTreeSitter::Node
       @raw

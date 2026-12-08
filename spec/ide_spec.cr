@@ -1,0 +1,129 @@
+# spec/ide_spec.cr
+
+require "./spec_helper"
+require "../src/ide"
+
+private def ide_tree(text : String) : TreeSitter::Tree
+  TreeSitter::Parser.new(JSON_GRAMMAR).parse(text)
+end
+
+describe TreeSitter::FileType do
+  it "detects grammars by name, extension and shebang" do
+    TreeSitter::FileType.detect("src/main.rs").should eq("rust")
+    TreeSitter::FileType.detect("lib/A.CR").should eq("crystal")
+    TreeSitter::FileType.detect("build/Makefile").should eq("make")
+    TreeSitter::FileType.detect("bin/run", "#!/usr/bin/env -S python3 -u\n").should eq("python")
+    TreeSitter::FileType.detect("notes.unknown").should be_nil
+  end
+
+  it "maps LSP language ids" do
+    TreeSitter::FileType.for_language_id("shellscript").should eq("bash")
+    TreeSitter::FileType.for_language_id("typescriptreact").should eq("tsx")
+    TreeSitter::FileType.for_language_id("tree-sitter-lang").should eq("tree_sitter_lang")
+    TreeSitter::FileType.for_language_id("plaintext").should be_nil
+  end
+
+  it "registers new file types" do
+    TreeSitter::FileType.register("spec_lang", extensions: %w(.speclang), names: %w(Specfile),
+      interpreters: %w(specsh), language_ids: %w(spec-language))
+    TreeSitter::FileType.detect("a.speclang").should eq("spec_lang")
+    TreeSitter::FileType.detect("x/Specfile").should eq("spec_lang")
+    TreeSitter::FileType.detect("x", "#!/bin/specsh").should eq("spec_lang")
+    TreeSitter::FileType.for_language_id("spec-language").should eq("spec_lang")
+    TreeSitter::FileType.extensions("spec_lang").should contain("speclang")
+  end
+end
+
+describe TreeSitter::Folds do
+  it "returns multi-line fold rows, outer first" do
+    text = %({\n  "a": [\n    1\n  ],\n  "b": [1]\n}\n)
+    query = TreeSitter::Query.new(JSON_GRAMMAR, "[(object) (array)] @fold")
+    TreeSitter::Folds.rows(query, ide_tree(text).root, text).should eq([0..5, 1..3])
+  end
+end
+
+describe TreeSitter::Locals do
+  query = TreeSitter::Query.new(JSON_GRAMMAR, <<-SCM)
+    (object) @local.scope
+    (pair key: (string) @local.definition.var)
+    (pair value: (string) @local.reference)
+    SCM
+  text = %({"x": "x", "y": {"x": "x", "z": "y"}, "w": "q"})
+
+  it "resolves references to the innermost definition" do
+    locals = TreeSitter::Locals.new(query, ide_tree(text).root, text)
+    outer = locals.symbol(7).not_nil!
+    definition = locals.definition(outer).not_nil!
+    definition.node.start_byte.should eq(1)
+    definition.kind.should eq("var")
+    locals.references(outer).map(&.start_byte).should eq([1, 6])
+    inner = locals.symbol(TreeSitter::Point.new(0, 24)).not_nil!
+    locals.references(inner).map(&.start_byte).should eq([17, 22])
+    locals.definition(locals.symbol(34).not_nil!).not_nil!.node.start_byte.should eq(11)
+  end
+
+  it "lists visible definitions innermost first" do
+    locals = TreeSitter::Locals.new(query, ide_tree(text).root, text)
+    locals.definitions(locals.symbol(22).not_nil!).map(&.name).should eq(%w("x" "z" "y" "w"))
+  end
+
+  it "keeps undefined names to their own references" do
+    locals = TreeSitter::Locals.new(query, ide_tree(text).root, text)
+    name = locals.symbol(43).not_nil!
+    locals.definition(name).should be_nil
+    locals.references(name).map(&.start_byte).should eq([43])
+  end
+
+  it "stops at scopes that do not inherit" do
+    sealed = TreeSitter::Query.new(JSON_GRAMMAR, <<-SCM)
+      ((object) @local.scope (#set! local.scope-inherits false))
+      (pair key: (string) @local.definition)
+      (pair value: (string) @local.reference)
+      SCM
+    nested = %({"x": 1, "o": {"a": "x"}})
+    locals = TreeSitter::Locals.new(sealed, ide_tree(nested).root, nested)
+    locals.definition(locals.symbol(20).not_nil!).should be_nil
+  end
+end
+
+describe TreeSitter::Indents do
+  text = %({\n  "a": [\n    1,\n\n  ],\n  "b": 2\n}\n)
+
+  it "follows nvim-treesitter indent captures" do
+    query = TreeSitter::Query.new(JSON_GRAMMAR, <<-SCM)
+      [(object) (array)] @indent.begin
+      ["}" "]"] @indent.branch
+      SCM
+    indents = TreeSitter::Indents.new(query, ide_tree(text).root, text, width: 2)
+    (0..6).map { |row| indents.indent(row) }.should eq([0, 2, 4, 4, 2, 2, 0])
+    indents.indent(99).should be_nil
+  end
+
+  it "translates legacy nvim capture names" do
+    query = TreeSitter::Query.new(JSON_GRAMMAR, "[(object) (array)] @indent [\"}\" \"]\"] @branch")
+    indents = TreeSitter::Indents.new(query, ide_tree(text).root, text, width: 2)
+    (0..6).map { |row| indents.indent(row) }.should eq([0, 2, 4, 4, 2, 2, 0])
+  end
+
+  it "keeps the indentation of @indent.auto lines" do
+    query = TreeSitter::Query.new(JSON_GRAMMAR, "(array) @indent.auto")
+    indents = TreeSitter::Indents.new(query, ide_tree(text).root, text)
+    indents.indent(2).should be_nil
+  end
+
+  it "follows Helix indent captures" do
+    query = TreeSitter::Query.new(JSON_GRAMMAR, "[(object) (array)] @indent [\"}\" \"]\"] @outdent")
+    indents = TreeSitter::Indents.new(query, ide_tree(text).root, text, convention: :helix, width: 2)
+    (0..6).map { |row| indents.indent(row) }.should eq([0, 2, 4, 4, 2, 2, 0])
+  end
+
+  it "measures tabs to the tab stop" do
+    TreeSitter::Indents.indentation("\t  x", 8).should eq(10)
+    TreeSitter::Indents.indentation(" \tx", 4).should eq(4)
+  end
+
+  it "widens rows to whole top-level nodes" do
+    root = ide_tree(text).root
+    TreeSitter::Indents.window(root, 2..3).should eq(0..6)
+  end
+end

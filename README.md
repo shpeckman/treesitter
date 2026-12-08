@@ -328,6 +328,28 @@ pair.value   # Json::Value (a supertype alias)
 ```
 
 
+### Editor support
+
+`require "treesitter/ide"` adds what editors and language servers build on top of parsing and queries:
+
+- `TreeSitter::FileType.detect(path, content = nil)` returns the grammar name for a file by its name (`Makefile`), extension (`rs`, then lowercased) or `#!` line, and `.for_language_id(id)` the one for an LSP language id (`shellscript` → `bash`, `typescriptreact` → `tsx`; `plaintext` → `nil`). `.register(grammar, extensions:, names:, interpreters:, language_ids:)` adds or overrides entries; `.extensions(grammar)` lists them.
+- `TreeSitter::Folds.rows(query, node, source)` returns the rows of each multi-line `@fold` capture (first..last, a node ending at column 0 ends a row earlier), outer first.
+- `TreeSitter::Locals.new(query, root, source)` resolves a locals query: `#symbol(byte | point)` is the innermost definition or reference there, `#definition(node)` the `Definition` (node, name, kind) it names in the innermost enclosing scope that defines it, `#references(node)` every occurrence resolving to that definition, `#definitions(node)` the names visible there, innermost first. Captures `@local.scope`, `@local.definition[.kind]`, `@local.reference` (or the legacy `@scope`, `@definition.*`, `@reference`); `(#set! local.scope-inherits false)` and `(#set! definition.<kind>.scope parent|global)` behave as in Neovim.
+- `TreeSitter::Indents.new(query, root, text, convention: :nvim, width: 4, tabstop: 8, rows: nil)` computes `#indent(row)`: the display width of a row's indentation, or `nil` to keep it. `Convention::Nvim` follows nvim-treesitter's `indent.lua` (legacy capture names such as `@indent` and `@branch` included), `Convention::Helix` Helix's `@indent`/`@outdent`/`@align`/`@extend` rules. *rows* limits the query run; `Indents.window(root, rows)` widens rows to whole top-level nodes for it.
+
+```crystal
+require "treesitter/ide"
+
+name = TreeSitter::FileType.detect("src/app.json") || return # => "json"
+language = TreeSitter::Language.load(name)
+text = %({"a": [\n  1\n]}\n)
+tree = TreeSitter::Parser.new(language).parse(text)
+folds = TreeSitter::Query.new(language, "[(object) (array)] @fold")
+TreeSitter::Folds.rows(folds, tree.root, text) # => [0..2]
+indents = TreeSitter::Query.new(language, "(array) @indent.begin [\"]\"] @indent.branch")
+TreeSitter::Indents.new(indents, tree.root, text, width: 2).indent(1) # => 2
+```
+
 ### Memory allocation
 
 `TreeSitter.allocator = TreeSitter::Allocator.new(malloc:, calloc:, realloc:, free:)` makes the runtime allocate parsers, trees, queries and cursors with those functions, to count or limit memory; `nil` restores the C library's. Set it first thing in the program: once a `Parser`, `Query`, `TreeCursor` or `Language#valid_symbols` has allocated, setting it raises `Error`, as memory must be freed by the allocator that allocated it. Each proc is called from C: it must not be a closure (`ArgumentError`), raise, or return a null pointer.

@@ -27,6 +27,7 @@ require "treesitter"          # bindings
 require "treesitter/fixture"  # specs only: bundled json, tree and scanned grammars
 require "treesitter/grammars/crystal-doc" # crystal_doc grammar in pure Crystal
 require "treesitter/grammars/tree"        # tree grammar in pure Crystal
+require "treesitter/ide"                 # FileType, Folds, Locals, Indents
 ```
 
 `TreeSitter::Grammars::CrystalDoc.language` returns the `crystal_doc`
@@ -173,6 +174,7 @@ tools/grammars.sh -r other.yml list   # another registry
 - `Highlighter#highlight` returns all events at once; `Text` events carry
   byte ranges of the source. `HighlightConfiguration#configure` must run
   before highlighting, else nothing is highlighted.
+- `treesitter/ide`: `Locals` and `Indents` hold nodes of one tree; rebuild them after each parse. `Indents#indent` is a display width (tabs to *tabstop*), `nil` to keep the line. `Indents` needs the convention of its query (nvim-treesitter or Helix); `FileType` extensions have no dot.
 - `Assertion.parse` treats nodes whose type contains `comment` as comments.
   `Tree#copy` is cheap and independent.
 
