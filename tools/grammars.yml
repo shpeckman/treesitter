@@ -1,6 +1,6 @@
 # tools/grammars.yml
 #
-# Grammar registry read by tools/grammars.sh; the format is described in README.md.
+# Grammar registry read by tools/grammars.sh; the format is described in guides/grammar_registry.rst.
 cli: 0.25.10
 abi: 15
 queries:

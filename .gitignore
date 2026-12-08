@@ -2,6 +2,7 @@
 /docs/
 /lib/
 /bin/
+/.show-your-work/
 /.shards/
 shard.lock
 *.dwarf
