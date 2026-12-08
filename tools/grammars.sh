@@ -3,7 +3,8 @@
 #
 # Installs the tree-sitter grammars listed in tools/grammars.yml, or found in local grammar
 # directories: builds each one into ~/.local/lib/libtree-sitter-<name>.so and copies its queries
-# into ${XDG_DATA_HOME:-~/.local/share}/tree-sitter/queries/<name>/.
+# from the shard's queries/ directory into ${XDG_DATA_HOME:-~/.local/share}/tree-sitter/queries/.
+# Also caches grammar sources and regenerates queries/ from the upstream query sources.
 set -euo pipefail
 
 usage() {
@@ -16,9 +17,17 @@ Commands:
                                the entries they require, and the grammars of each DIRECTORY
   list [NAME...]               Show the registry revision, installed revision and status of
                                registry entries
+  fetch [NAME...]              Download the sources of every entry, or of the named entries with
+                               the entries they require, into the cache without building them
+  sync                         Regenerate the queries/ directory next to the registry's directory
+                               from the shared queries, the entries' own query directories, the
+                               grammars' tags.scm files and the local-queries/ directory beside
+                               the registry
 
 An argument containing a slash is a DIRECTORY: a grammar checkout with a tree-sitter.json, built
 as it is on disk with the queries in its queries/ directory.
+
+Installed queries edited by hand are listed as modified and kept by install until -f is given.
 
 Options:
   -j, --jobs N         Build N grammars in parallel (default: number of CPUs, at most one
@@ -43,6 +52,8 @@ parallel=$(awk -v cpus="$(nproc)" '/^MemAvailable:/ {
 force=false
 command=
 
+snapshot_dir=
+local_dir=
 lib_dir=$HOME/.local/lib
 query_dir=${XDG_DATA_HOME:-$HOME/.local/share}/tree-sitter/queries
 cache_dir=${XDG_CACHE_HOME:-$HOME/.cache}/treesitter
@@ -84,17 +95,21 @@ while (($#)); do
   esac
 done
 
-[[ $command == install || $command == list ]] || {
+[[ $command =~ ^(install|list|fetch|sync)$ ]] || {
   usage >&2
   exit 1
 }
-[[ $command == install || ${#directories[@]} -eq 0 ]] || die "list takes entry names, not directories"
+[[ $command == install || ${#directories[@]} -eq 0 ]] || die "$command takes entry names, not directories"
+[[ $command != sync || ${#names[@]} -eq 0 ]] || die "sync takes no arguments"
 
-for tool in yq git cc c++ nm flock tar; do
+for tool in yq git cc c++ nm flock tar sha1sum; do
   command -v "$tool" >/dev/null || die "$tool is required"
 done
 yq --version 2>&1 | grep -q mikefarah || die "yq must be mikefarah/yq v4 (https://github.com/mikefarah/yq)"
 [[ -f $registry ]] || die "registry $registry not found"
+registry_dir=$(cd "$(dirname "$registry")" && pwd)
+snapshot_dir=$(dirname "$registry_dir")/queries
+local_dir=$registry_dir/local-queries
 
 # Registry -------------------------------------------------------------------------------------
 
@@ -131,7 +146,7 @@ choose() {
   [[ -v chosen[$name] ]] && return
   chosen[$name]=1
   selected+=("$name")
-  if [[ $command == install ]]; then
+  if [[ $command == install || $command == fetch ]]; then
     IFS=',' read -ra dependencies <<<"${requires[$name]}"
     for dependency in "${dependencies[@]}"; do choose "$dependency"; done
   fi
@@ -165,11 +180,19 @@ for given in "${directories[@]}"; do
   $found || die "$given/tree-sitter.json lists no grammars"
 done
 
-# State: one file per grammar holding "<grammar revision> <query revision>".
+# Prints a digest of the .scm files in *directory*, or - when it holds none.
+digest() {
+  local directory=$1
+  if compgen -G "$directory/*.scm" >/dev/null; then
+    (cd "$directory" && sha1sum -- *.scm) | sha1sum | cut -c1-12
+  else
+    printf '%s\n' -
+  fi
+}
+
+# State: one file per grammar holding "<grammar revision> <digest of the installed queries>".
 wanted_state() {
-  local name=$1 query_revision=${shared_revision:--}
-  [[ -n ${queries[$name]} ]] && query_revision=${revision[$name]}
-  printf '%s %s\n' "${revision[$name]:--}" "$query_revision"
+  printf '%s %s\n' "${revision[$1]:--}" "$(digest "$snapshot_dir/$1")"
 }
 
 installed_state() {
@@ -189,9 +212,10 @@ current() {
 if [[ $command == list ]]; then
   printf '%-24s %-12s %-12s %s\n' NAME REGISTRY INSTALLED STATUS
   for name in "${selected[@]}"; do
-    read -r installed _ <<<"$(installed_state "$name")"
+    read -r installed installed_queries <<<"$(installed_state "$name")"
     if current "$name"; then
       status=current
+      [[ $(digest "$query_dir/$name") == "$installed_queries" ]] || status=modified
     elif [[ $installed == - ]]; then
       status=missing
     else
@@ -202,32 +226,38 @@ if [[ $command == list ]]; then
   exit 0
 fi
 
-# install --------------------------------------------------------------------------------------
+# fetch, sync and install ----------------------------------------------------------------------
 
 work=$(mktemp -d "${TMPDIR:-/tmp}/grammars.XXXXXX")
 trap 'rm -rf "$work"' EXIT
 trap 'kill $(jobs -p) 2>/dev/null; exit 130' INT TERM
 mkdir -p "$lib_dir" "$query_dir" "$cache_dir/git" "$state_dir"
 
-# Extracts repository *repo_url* at *rev* (a commit or tag) into directory *into*, keeping the
-# fetched objects in a per-repository cache shared by all jobs.
-extract() {
-  local repo_url=$1 rev=$2 into=$3 paths=("${@:4}") git_dir
+# Makes the per-repository cache of *repo_url* hold *rev* (a commit or tag) under refs/pins/,
+# so later runs need no network, and prints the cache directory.
+cache() {
+  local repo_url=$1 rev=$2 git_dir
   git_dir=$cache_dir/git/$(printf '%s' "$repo_url" | sed 's|^[a-z]*://||; s|[^A-Za-z0-9._-]|_|g')
   (
     flock 9
     [[ -d $git_dir ]] || git init -q --bare "$git_dir"
-    local commit=$rev
-    if ! git --git-dir="$git_dir" cat-file -e "$rev^{commit}" 2>/dev/null; then
-      if git --git-dir="$git_dir" fetch -q --depth 1 "$repo_url" "$rev"; then
-        commit=FETCH_HEAD
-      else
-        git --git-dir="$git_dir" fetch -q "$repo_url" '+refs/heads/*:refs/heads/*' '+refs/tags/*:refs/tags/*'
-      fi
+    git --git-dir="$git_dir" rev-parse -q --verify "refs/pins/$rev^{commit}" >/dev/null && exit 0
+    if git --git-dir="$git_dir" fetch -q --depth 1 "$repo_url" "$rev"; then
+      git --git-dir="$git_dir" update-ref "refs/pins/$rev" FETCH_HEAD
+    else
+      git --git-dir="$git_dir" fetch -q "$repo_url" '+refs/heads/*:refs/heads/*' '+refs/tags/*:refs/tags/*'
+      git --git-dir="$git_dir" update-ref "refs/pins/$rev" "$(git --git-dir="$git_dir" rev-parse --verify "$rev^{commit}")"
     fi
-    mkdir -p "$into"
-    git --git-dir="$git_dir" archive --format=tar "$commit" -- "${paths[@]}" | tar -x -C "$into"
-  ) 9>"$git_dir.lock"
+  ) 9>"$git_dir.lock" >&2
+  printf '%s\n' "$git_dir"
+}
+
+# Extracts repository *repo_url* at *rev* into directory *into*, limited to *paths* when given.
+extract() {
+  local repo_url=$1 rev=$2 into=$3 paths=("${@:4}") git_dir
+  git_dir=$(cache "$repo_url" "$rev")
+  mkdir -p "$into"
+  git --git-dir="$git_dir" archive --format=tar "refs/pins/$rev" -- "${paths[@]}" | tar -x -C "$into"
 }
 
 # Replaces the installed queries of *name* with the .scm files in *from*.
@@ -289,57 +319,107 @@ build() {
     compile "$name" "$directory"
   fi
 
-  if [[ -n ${queries[$name]} ]]; then
-    [[ -d $source/${queries[$name]} ]] || die "$name: queries ${queries[$name]} not found"
-    install_queries "$name" "$source/${queries[$name]}"
-  elif [[ -d $work/shared/$shared_path/$name ]]; then
-    install_queries "$name" "$work/shared/$shared_path/$name"
-  fi
-
+  [[ ! -d $snapshot_dir/$name ]] || install_queries "$name" "$snapshot_dir/$name"
   wanted_state "$name" >"$state_dir/$name"
 }
 
-pending=()
-for name in "${selected[@]}"; do
-  if $force || ! current "$name"; then pending+=("$name"); fi
-done
-printf '%d of %d grammars to install\n' "${#pending[@]}" "${#selected[@]}"
-((${#pending[@]})) || exit 0
+# Downloads the source of entry *name* into the cache.
+fetch() {
+  local name=$1
+  [[ -z ${url[$name]} ]] || cache "${url[$name]}" "${revision[$name]}" >/dev/null
+}
 
-from_registry=false
-for name in "${pending[@]}"; do
-  [[ -v grammar_dir[$name] ]] || from_registry=true
-done
-if $from_registry && [[ -n $shared_url ]]; then
-  extract "$shared_url" "$shared_revision" "$work/shared" "$shared_path"
-fi
-
-mkdir -p "$work/log"
-for name in "${pending[@]}"; do
-  while (($(jobs -rp | wc -l) >= parallel)); do wait -n || true; done
-  (
-    set +e
-    # A subshell tested by if or || ignores errexit, so its status is read afterwards.
-    (set -e; build "$name") >"$work/log/$name" 2>&1
-    status=$?
-    rm -rf "$work/src/$name" "$work/obj/$name"
-    if ((status == 0)); then
-      printf 'ok      %s\n' "$name"
-    else
-      printf 'FAILED  %s\n' "$name"
-      touch "$work/log/$name.failed"
+# Writes the upstream queries of entry *name* into $work/queries/<name>: the entry's own query
+# directory when it names one, and the grammar's tags.scm when the shared queries have none.
+gather() {
+  local name=$1 out=$work/queries/$1 git_dir path pin
+  [[ -n ${url[$name]} ]] || return 0
+  git_dir=$(cache "${url[$name]}" "${revision[$name]}")
+  pin=refs/pins/${revision[$name]}
+  if [[ -n ${queries[$name]} ]]; then
+    rm -rf "$out"
+    extract "${url[$name]}" "${revision[$name]}" "$work/entry/$name" "${queries[$name]}"
+    mkdir -p "$out"
+    find "$work/entry/$name/${queries[$name]}" -maxdepth 1 -name '*.scm' -exec cp {} "$out" \;
+    rm -rf "$work/entry/$name"
+  fi
+  [[ ! -f $out/tags.scm ]] || return 0
+  for path in ${location[$name]:+${location[$name]}/}queries/tags.scm queries/tags.scm; do
+    if git --git-dir="$git_dir" cat-file -e "$pin:$path" 2>/dev/null; then
+      mkdir -p "$out"
+      git --git-dir="$git_dir" cat-file -p "$pin:$path" >"$out/tags.scm"
+      return 0
     fi
-  ) &
-done
-wait
+  done
+}
 
-failed=()
-for name in "${pending[@]}"; do
-  [[ -f $work/log/$name.failed ]] && failed+=("$name")
-done
-printf '%d installed, %d failed\n' $((${#pending[@]} - ${#failed[@]})) "${#failed[@]}"
-for name in "${failed[@]}"; do
-  printf '\n== %s\n' "$name"
-  tail -n 15 "$work/log/$name"
-done
-((${#failed[@]} == 0))
+# Runs *action* on each of *names* in parallel jobs, reports each result and the totals with
+# *verb*, and prints the end of each failed job's log. Returns 1 when a job failed.
+run() {
+  local action=$1 verb=$2 name status
+  local -a names=("${@:3}") failed=()
+  mkdir -p "$work/log"
+  for name in "${names[@]}"; do
+    while (($(jobs -rp | wc -l) >= parallel)); do wait -n || true; done
+    (
+      set +e
+      # A subshell tested by if or || ignores errexit, so its status is read afterwards.
+      (set -e; "$action" "$name") >"$work/log/$name" 2>&1
+      status=$?
+      rm -rf "$work/src/$name" "$work/obj/$name"
+      if ((status == 0)); then
+        printf 'ok      %s\n' "$name"
+      else
+        printf 'FAILED  %s\n' "$name"
+        touch "$work/log/$name.failed"
+      fi
+    ) &
+  done
+  wait
+  for name in "${names[@]}"; do
+    [[ -f $work/log/$name.failed ]] && failed+=("$name")
+  done
+  printf '%d %s, %d failed\n' $((${#names[@]} - ${#failed[@]})) "$verb" "${#failed[@]}"
+  for name in "${failed[@]}"; do
+    printf '\n== %s\n' "$name"
+    tail -n 15 "$work/log/$name"
+  done
+  ((${#failed[@]} == 0))
+}
+
+case $command in
+fetch)
+  [[ ${#names[@]} -gt 0 || -z $shared_url ]] || cache "$shared_url" "$shared_revision" >/dev/null
+  run fetch fetched "${selected[@]}"
+  ;;
+sync)
+  mkdir -p "$work/queries"
+  if [[ -n $shared_url ]]; then
+    extract "$shared_url" "$shared_revision" "$work/shared" "$shared_path"
+    cp -r "$work/shared/$shared_path/." "$work/queries/"
+  fi
+  status=0
+  run gather synced "${selected[@]}" || status=1
+  if [[ -d $local_dir ]]; then
+    for directory in "$local_dir"/*/; do
+      mkdir -p "$work/queries/$(basename "$directory")"
+      find "$directory" -maxdepth 1 -name '*.scm' -exec cp {} "$work/queries/$(basename "$directory")" \;
+    done
+  fi
+  ((status == 0)) || die "queries/ left unchanged"
+  rm -rf "$snapshot_dir.new"
+  cp -r "$work/queries" "$snapshot_dir.new"
+  rm -rf "$snapshot_dir"
+  mv "$snapshot_dir.new" "$snapshot_dir"
+  printf 'wrote %s\n' "$snapshot_dir"
+  ;;
+install)
+  pending=()
+  for name in "${selected[@]}"; do
+    if $force || ! current "$name"; then pending+=("$name"); fi
+  done
+  printf '%d of %d grammars to install\n' "${#pending[@]}" "${#selected[@]}"
+  ((${#pending[@]})) || exit 0
+  run build installed "${pending[@]}"
+  ;;
+esac

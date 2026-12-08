@@ -370,7 +370,7 @@ TreeSitter.allocator = TreeSitter::Allocator.new(
 
 ## Grammar registry
 
-`tools/grammars.yml` lists every grammar with the source it is built from and where its queries come from. `tools/grammars.sh` builds them into `~/.local/lib/libtree-sitter-<name>.so`, where `Language.load(name)` finds them, and copies their queries into `${XDG_DATA_HOME:-~/.local/share}/tree-sitter/queries/<name>/`:
+`tools/grammars.yml` lists every grammar with the source it is built from and where its queries come from. The queries of all entries are kept in the shard, in `queries/<name>/`. `tools/grammars.sh` builds the grammars into `~/.local/lib/libtree-sitter-<name>.so`, where `Language.load(name)` finds them, and copies their queries from `queries/` into `${XDG_DATA_HOME:-~/.local/share}/tree-sitter/queries/<name>/`:
 
 ```sh
 tools/grammars.sh install                 # every grammar in the registry
@@ -378,13 +378,21 @@ tools/grammars.sh install rust tsx        # these, plus the entries they require
 tools/grammars.sh install ~/src/tree-sitter-tree   # the grammar checked out in this directory
 tools/grammars.sh --force install json    # rebuild even when current
 tools/grammars.sh list                    # registry revision, installed revision, status
+tools/grammars.sh fetch                   # download every source into the cache, build nothing
+tools/grammars.sh sync                    # regenerate queries/ from the registry's sources
 ```
 
 An `install` argument containing a `/` is a grammar directory rather than a registry entry: a checkout with a `tree-sitter.json`. Each grammar listed there (at its `path`, default the directory itself) is built as it is on disk, uncommitted changes included, and its `queries/` directory is installed. Such builds always run, even without `--force`, and leave no revision record, so `list` shows a registry entry of that name as missing until the registry version is installed again.
 
 Options: `-j N` builds N grammars in parallel (default: the number of CPUs, at most one per 3 GiB of available memory, because compiling a large grammar takes up to 3 GiB), `-r FILE` reads another registry. A grammar is current when its installed library and queries were built from the revisions the registry names now; `install` skips current grammars. Each library replaces the old one by rename, so running programs keep the copy they loaded. A failed grammar leaves its installed files alone; the command lists failures with the end of their build log and exits nonzero.
 
-Requires Linux, bash 4.3+, git, `cc`/`c++`, `nm`, `flock` and [mikefarah/yq](https://github.com/mikefarah/yq) v4; entries with `generate: true` also need `npx` (Node.js). Fetched repositories are cached in `${XDG_CACHE_HOME:-~/.cache}/treesitter/git`, and installed revisions are recorded in `${XDG_STATE_HOME:-~/.local/state}/treesitter/<name>`. Git credentials apply, so private repositories work.
+A grammar is `modified` when its installed queries were edited after installation; `install` keeps them until `--force` is given.
+
+`sync` rebuilds `queries/` from scratch: the shared query source (nvim-treesitter), each entry's own `queries` directory, each grammar's `tags.scm` (from `<location>/queries/` or `queries/` of its repository) when the other sources have none, and finally the hand-kept files in `tools/local-queries/<name>/`, which replace or add single files. `queries/` is only replaced when every entry was gathered. Run it after changing a revision in the registry, and commit the result.
+
+`fetch` and `install` keep every repository they download in `${XDG_CACHE_HOME:-~/.cache}/treesitter/git`, with each registry revision pinned, so later builds of those revisions work offline.
+
+Requires Linux, bash 4.3+, git, `cc`/`c++`, `nm`, `flock`, `sha1sum` and [mikefarah/yq](https://github.com/mikefarah/yq) v4; entries with `generate: true` also need `npx` (Node.js). Installed revisions are recorded in `${XDG_STATE_HOME:-~/.local/state}/treesitter/<name>`. Git credentials apply, so private repositories work.
 
 The registry format:
 
@@ -412,7 +420,7 @@ grammars:
   ecma: {}                          # queries only: other entries inherit from them
 ```
 
-The entry name is the grammar's name: the library defines `tree_sitter_<name>`. Each library is built from `src/parser.c` and `src/scanner.c` or `src/scanner.cc`. Entries without `queries` take theirs from the shared source when it has a `<name>` directory, and otherwise keep whatever queries are installed. Entries from nvim-treesitter use its queries, which contain nvim-specific predicates (`#lua-match?`, `#set!`) and `; inherits:` lines.
+The entry name is the grammar's name: the library defines `tree_sitter_<name>`. Each library is built from `src/parser.c` and `src/scanner.c` or `src/scanner.cc`. `install` copies `queries/<name>/` when it exists and otherwise keeps whatever queries are installed. Queries from nvim-treesitter contain nvim-specific predicates (`#lua-match?`, `#set!`) and `; inherits:` lines.
 
 ## Spec fixture
 

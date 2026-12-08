@@ -58,24 +58,32 @@ names get a numeric suffix: `_expression` → `Expression`, `expression` →
 
 `tools/grammars.yml` is the grammar registry; `tools/grammars.sh` builds its
 entries into `~/.local/lib/libtree-sitter-<name>.so` (found by
-`Language.load(name)`) and copies queries to
+`Language.load(name)`) and copies the shard's `queries/<name>/` to
 `${XDG_DATA_HOME:-~/.local/share}/tree-sitter/queries/<name>/`.
 
 ```sh
 tools/grammars.sh install [NAME...]   # all, or NAME plus its `requires`
 tools/grammars.sh install path/to/dir # grammars of a local checkout
 tools/grammars.sh list [NAME...]      # NAME REGISTRY INSTALLED STATUS
+tools/grammars.sh fetch [NAME...]     # download sources into the cache only
+tools/grammars.sh sync                # regenerate the shard's queries/
 tools/grammars.sh -f -j 2 install X   # force rebuild, 2 parallel builds
 tools/grammars.sh -r other.yml list   # another registry
 ```
 
-- Needs Linux, bash 4.3+, git, cc, c++, nm, flock and mikefarah/yq v4 (the
+- Needs Linux, bash 4.3+, git, cc, c++, nm, flock, sha1sum and mikefarah/yq v4 (the
   Python `yq` is rejected); `generate: true` entries also need `npx`.
 - Entry keys: `url`, `revision` (commit or tag), `location` (dir holding
   `src/`), `generate`, `queries` (dir in the grammar repo), `requires`.
-  An entry without `url` installs queries only. Without `queries`, an
-  entry takes `<queries.path>/<name>` from the shared `queries` source
-  (nvim-treesitter) or keeps its installed queries.
+  An entry without `url` installs queries only.
+- `queries/<name>/` (in the shard) is what `install` copies; without it the
+  installed queries are kept. `sync` regenerates `queries/` from the shared
+  `queries` source (nvim-treesitter, `<queries.path>/<name>`), the entry's
+  `queries` dir, the grammar repo's `tags.scm` when none of those has one,
+  then `tools/local-queries/<name>/` file by file. Edit queries in
+  `tools/local-queries/`, not in `queries/`: `sync` overwrites `queries/`.
+- Downloaded repos stay in `${XDG_CACHE_HOME:-~/.cache}/treesitter/git` with
+  registry revisions pinned (`refs/pins/<rev>`), so rebuilds work offline.
 - An `install` argument containing `/` is a grammar checkout: the grammars
   in its `tree-sitter.json` are built from disk with its `queries/`, always
   rebuilt and not recorded, so `list` (entries only) reports a registry
@@ -86,7 +94,8 @@ tools/grammars.sh -r other.yml list   # another registry
   (case matters: `COBOL`); the build fails otherwise.
 - `install` skips grammars whose state file
   (`${XDG_STATE_HOME:-~/.local/state}/treesitter/<name>`, "grammar-rev
-  query-rev") matches the registry; `-f` rebuilds. Exit status is 1 when
+  query-digest") matches the registry and `queries/`; `-f` rebuilds. Installed
+  queries edited since are listed `modified` and kept until `-f`. Exit status is 1 when
   any build fails; the end of each failed build log is printed.
 - nvim-treesitter queries use `#lua-match?`, `#set!` and `; inherits:`.
 - Default `-j` is the CPU count capped at one job per 3 GiB of

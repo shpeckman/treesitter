@@ -8,12 +8,21 @@ queries:
   revision: d3b72927d068ca6d30a7e2abf2eea660a14414a9
   path: runtime/queries
 grammars:
+  COBOL:
+    url: https://github.com/yutaro-sakamoto/tree-sitter-cobol
+    revision: 550020ddf42ef9b718ad897868a9308d2afcda35
+  abl:
+    url: https://github.com/usagi-coffee/tree-sitter-abl
+    revision: 0caa50726a3006eba419eabc30892d0d7944cd86
   ada:
     url: https://github.com/briot/tree-sitter-ada
     revision: b1d2035a83c43c0c66bf249ef8188ddfd12b9ca0
   agda:
     url: https://github.com/tree-sitter/tree-sitter-agda
     revision: e8d47a6987effe34d5595baf321d82d3519a8527
+  al:
+    url: https://github.com/SShadowS/tree-sitter-al
+    revision: 431b9615efb58dfa2e3d8b14f05b9f75365bfbdc
   angular:
     url: https://github.com/dlvandenberg/tree-sitter-angular
     revision: 38a8014ed5452cd6b7cf1399c00177a1f5374256
@@ -26,6 +35,14 @@ grammars:
     url: https://github.com/tree-sitter-grammars/tree-sitter-arduino
     revision: 11dd46c9ae25135c473c0003a133bb06a484af0c
     requires: [cpp]
+  asciidoc:
+    url: https://github.com/cathaysia/tree-sitter-asciidoc
+    revision: 882e43173427b831cd0d98ab3525501bed6ea214
+    location: tree-sitter-asciidoc
+  asciidoc_inline:
+    url: https://github.com/cathaysia/tree-sitter-asciidoc
+    revision: 882e43173427b831cd0d98ab3525501bed6ea214
+    location: tree-sitter-asciidoc_inline
   asm:
     url: https://github.com/RubixDev/tree-sitter-asm
     revision: 839741fef4dab5128952334624905c82b40c7133
@@ -45,6 +62,12 @@ grammars:
   bass:
     url: https://github.com/vito/tree-sitter-bass
     revision: 28dc7059722be090d04cd751aed915b2fee2f89a
+  batch:
+    url: https://github.com/davidevofficial/tree-sitter-batch
+    revision: 737a031b42240bf61bf7ea5e4356d4e0580dd6d9
+  bazelrc:
+    url: https://github.com/zaucy/tree-sitter-bazelrc
+    revision: 3cea80b67f53178518e2c5f5011b51a4f8f6c0a5
   beancount:
     url: https://github.com/polarmutex/tree-sitter-beancount
     revision: 97e38a1f9a20ec3d34ea9381bb45f2ba988c0de0
@@ -54,12 +77,22 @@ grammars:
   bicep:
     url: https://github.com/tree-sitter-grammars/tree-sitter-bicep
     revision: bff59884307c0ab009bd5e81afd9324b46a6c0f9
+  bison:
+    url: https://github.com/cptaffe/tree-sitter-bison
+    revision: 085fa3c272442fc92f52464254c055fca8c56ed3
   bitbake:
     url: https://github.com/tree-sitter-grammars/tree-sitter-bitbake
     revision: a5d04fdb5a69a02b8fa8eb5525a60dfb5309b73b
   blade:
     url: https://github.com/EmranMR/tree-sitter-blade
     revision: b5291d1ba207a8ebb8383b2ecb8a8a6535210a50
+  blueprint:
+    url: https://gitlab.com/gabmus/tree-sitter-blueprint
+    revision: 355ef84ef8a958ac822117b652cf4d49bac16c79
+  boogie:
+    url: https://github.com/katrinafyi/tree-sitter-boogie
+    revision: 2582a673e14f82b94f7dfd069e67048f04b55fed
+    generate: true
   bp:
     url: https://github.com/ambroisie/tree-sitter-bp
     revision: 7fcdf705e70651ac4e767a88a6977f639ecad73a
@@ -87,12 +120,47 @@ grammars:
   capnp:
     url: https://github.com/tree-sitter-grammars/tree-sitter-capnp
     revision: 7b0883c03e5edd34ef7bcf703194204299d7099f
+  carve:
+    url: https://github.com/markup-carve/tree-sitter-carve
+    revision: 156f3134eb5dae28bf4a86fa3a8d3a701c6f5fec
+  cedar:
+    url: https://github.com/DuskSystems/tree-sitter-cedar
+    revision: 2e9f10824728b13d4c019774b32ca0a883e97f96
+    location: cedar
+  cel:
+    url: https://github.com/bufbuild/tree-sitter-cel
+    revision: fd2e8efaa07e71e46dcc1d5c4c85556a742d8c36
+  cfengine:
+    url: https://github.com/olehermanse/tree-sitter-cfengine
+    revision: 658e816515ea8e91e19f1615e27e0ba72aa64c16
+  cfml:
+    url: https://github.com/cfmleditor/tree-sitter-cfml
+    revision: eed57a84e07ed17d804aece79dea871dc74c345a
+    location: cfml
+  cfquery:
+    url: https://github.com/cfmleditor/tree-sitter-cfml
+    revision: eed57a84e07ed17d804aece79dea871dc74c345a
+    location: cfquery
+  cfscript:
+    url: https://github.com/cfmleditor/tree-sitter-cfml
+    revision: eed57a84e07ed17d804aece79dea871dc74c345a
+    location: cfscript
   chatito:
     url: https://github.com/tree-sitter-grammars/tree-sitter-chatito
     revision: c0ed82c665b732395073f635c74c300f09530a7f
+  chatl:
+    url: https://github.com/tree-sitter-grammars/tree-sitter-chatito
+    revision: c0ed82c665b732395073f635c74c300f09530a7f
+    location: extensions/chatl
+  chuck:
+    url: https://github.com/tymbalodeon/tree-sitter-chuck
+    revision: 68fb7bdba480915d87177feaa5593a666c0bb602
   circom:
     url: https://github.com/Decurity/tree-sitter-circom
     revision: 2b08e767722ba5474f5ae1d10158f78956602e2a
+  clean:
+    url: https://github.com/ishaq2321/tree-sitter-clean
+    revision: 7dfe6d12b5cba14b64c4358558c1d409a9a4f434
   clojure:
     url: https://github.com/sogaiu/tree-sitter-clojure
     revision: 56a4c9de7940d18bad086cce0815544e0ac2b7f6
@@ -105,9 +173,19 @@ grammars:
   commonlisp:
     url: https://github.com/tree-sitter-grammars/tree-sitter-commonlisp
     revision: 32323509b3d9fe96607d151c2da2c9009eb13a2f
+  containerfile:
+    url: https://github.com/wharflab/tree-sitter-containerfile
+    revision: 49ad7af2aefffc5ac226995a8bea754f06ef7901
+  context:
+    url: https://github.com/pmazaitis/tree-sitter-context
+    revision: 7ee6e0024056ec759769de480890d7f22da926f9
   cooklang:
     url: https://github.com/addcninblue/tree-sitter-cooklang
     revision: 4ebe237c1cf64cf3826fc249e9ec0988fe07e58e
+  core_schema:
+    url: https://github.com/tree-sitter-grammars/tree-sitter-yaml
+    revision: a1c4812a73ec5e089de8e441fdea3a921e8d5079
+    location: schema/core
   corn:
     url: https://github.com/jakestanger/tree-sitter-corn
     revision: 464654742cbfd3a3de560aba120998f1d5dfa844
@@ -118,6 +196,13 @@ grammars:
     url: https://github.com/tree-sitter/tree-sitter-cpp
     revision: c009222808634c1014f82438d4883753516a2c24
     requires: [c]
+  cql:
+    url: https://github.com/ricomariani/tree-sitter-cgsql
+    revision: a52fd004e5977b886b931a54b1bdcbd91101d862
+    generate: true
+  crystal:
+    url: https://github.com/keidax/tree-sitter-crystal
+    revision: 51ad1411de9414b4600227553bb70953c352a627
   css:
     url: https://github.com/tree-sitter/tree-sitter-css
     revision: dda5cfc5722c429eaba1c910ca32c2c0c5bb1a3f
@@ -133,12 +218,24 @@ grammars:
   cue:
     url: https://github.com/eonpatapon/tree-sitter-cue
     revision: eefee1c1ee76ccf0d7880814155b67c1738d5f89
+  cylc:
+    url: https://github.com/elliotfontaine/tree-sitter-cylc
+    revision: 6d1d81137112299324b526477ce1db989ab58fb8
   d:
     url: https://github.com/gdamore/tree-sitter-d
     revision: 64f27931b4e6fdd75af1102c79bacbca68a8dacc
+  dafny:
+    url: https://github.com/hath995/tree-sitter-dafny
+    revision: 8085572ab23ba703a1f5c1cf753136a3508c68a6
   dart:
     url: https://github.com/UserNobody14/tree-sitter-dart
     revision: 0038280b774b65c1b89ba7fec50624d8baed9fe1
+  dash:
+    url: https://github.com/konomanoasa/tree-sitter-dash
+    revision: b95cb6b6ceb5696f2da6c42a0bdbc40608e0af5e
+  dbml:
+    url: https://github.com/gsihaj5/tree-sitter-dbml
+    revision: 1bd1d1e69e5465332faaeb5518799436c939cf14
   desktop:
     url: https://github.com/ValdezFOmar/tree-sitter-desktop
     revision: v1.1.1
@@ -166,6 +263,9 @@ grammars:
   doxygen:
     url: https://github.com/tree-sitter-grammars/tree-sitter-doxygen
     revision: 6069b1815b139080d6c562b5ff9ae2296cbc6602
+  drools:
+    url: https://github.com/iByteABit256/tree-sitter-drools
+    revision: f1404d2a3974dfcfd4193246e763edeeb4b399c1
   dtd:
     url: https://github.com/tree-sitter-grammars/tree-sitter-xml
     revision: 5000ae8f22d11fbe93939b05c1e37cf21117162d
@@ -187,6 +287,9 @@ grammars:
   eex:
     url: https://github.com/connorlay/tree-sitter-eex
     revision: f742f2fe327463335e8671a87c0b9b396905d1d1
+  elisp:
+    url: https://github.com/Wilfred/tree-sitter-elisp
+    revision: 0cbf0906d9ee707c8c109422fba9cdd17ae13dcf
   elixir:
     url: https://github.com/elixir-lang/tree-sitter-elixir
     revision: 549a016863d32733e3ec0e6d47a05d8f8076d2d6
@@ -208,6 +311,10 @@ grammars:
   erlang:
     url: https://github.com/WhatsApp/tree-sitter-erlang
     revision: d40106aa0d6077beea08c5e14b901d98ab79d224
+  eventrule:
+    url: https://github.com/3p3r/tree-sitter-eventrule
+    revision: 119d306b5d11be3d171b68ab20cc581f2774d617
+    generate: true
   facility:
     url: https://github.com/FacilityApi/tree-sitter-facility
     revision: e4bfd3e960de9f4b4648acb1c92e9b95b47d8cfb
@@ -226,9 +333,15 @@ grammars:
   fish:
     url: https://github.com/ram02z/tree-sitter-fish
     revision: b7f1d682941e0c62dfcd6bf9ef481638351bab16
+  fluentbit:
+    url: https://github.com/sh-cho/tree-sitter-fluentbit
+    revision: b81574f8d61c34a69d4d4a894e1f70314f381876
   foam:
     url: https://github.com/FoamScience/tree-sitter-foam
     revision: f72e493dadcca6a334c113b4cbaf864460541de4
+  formula:
+    url: https://github.com/siraben/tree-sitter-formula
+    revision: 351159cf66f0e7f8d86fa06fc44ab3c2055082df
   forth:
     url: https://github.com/AlexanderBrevig/tree-sitter-forth
     revision: 7190f2173060d19a2174c96bfb5b7c6f9745512b
@@ -242,9 +355,16 @@ grammars:
     url: https://github.com/ionide/tree-sitter-fsharp
     revision: 2e040feeae1044d9b763b592d83f829de5b4ec82
     location: fsharp
+  fsharp_signature:
+    url: https://github.com/ionide/tree-sitter-fsharp
+    revision: 2e040feeae1044d9b763b592d83f829de5b4ec82
+    location: fsharp_signature
   func:
     url: https://github.com/tree-sitter-grammars/tree-sitter-func
     revision: f780ca55e65e7d7360d0229331763e16c452fc98
+  fusion:
+    url: https://gitlab.com/jirgn/tree-sitter-fusion
+    revision: 19db2f47ba4c3a0f6238d4ae0e2abfca16e61dd6
   gap:
     url: https://github.com/gap-system/tree-sitter-gap
     revision: 96fe2e49745ecd62b80cd19dca01fb52b83f93a1
@@ -258,6 +378,19 @@ grammars:
   gdshader:
     url: https://github.com/airblast-dev/tree-sitter-gdshader
     revision: 68268631c8b6dc093985f1246b099f81b30ea7d1
+  gemini:
+    url: https://git.sr.ht/~nbsp/tree-sitter-gemini
+    revision: b60a42df3f76bd4e8f988465309d705a007dc506
+  gemtext:
+    url: https://github.com/pebbe/tree-sitter-gemtext
+    revision: 5b5a96a17889bd8aab5c413bda9e7d29391a5a1c
+  ghccore:
+    url: https://github.com/bgamari/tree-sitter-ghc-core
+    revision: e6951706c8009111ffb38d53f2dfeb597fd6de22
+    generate: true
+  git_commit:
+    url: https://github.com/the-mikedavis/tree-sitter-git-commit
+    revision: 5a50da19b3841ac51e9d483cd9c856a85232233d
   git_config:
     url: https://github.com/the-mikedavis/tree-sitter-git-config
     revision: 3a61756a81a86291a0f48e3eeeaa0692b9981aa9
@@ -336,6 +469,9 @@ grammars:
   gstlaunch:
     url: https://github.com/tree-sitter-grammars/tree-sitter-gstlaunch
     revision: 549aef253fd38a53995cda1bf55c501174372bf7
+  gularen:
+    url: https://github.com/noorwachid/tree-sitter-gularen
+    revision: 9b089d770db747cf9239b237e1fc356a06591139
   hack:
     url: https://github.com/slackhq/tree-sitter-hack
     revision: 1a7ded90288189746c54861ac144ede97df95081
@@ -348,6 +484,9 @@ grammars:
   haskell_persistent:
     url: https://github.com/MercuryTechnologies/tree-sitter-haskell-persistent
     revision: 577259b4068b2c281c9ebf94c109bd50a74d5857
+  haxe:
+    url: https://github.com/vantreeseba/tree-sitter-haxe
+    revision: a25faf5efa842502a326ec803cfbe5a442a11e7c
   hcl:
     url: https://github.com/tree-sitter-grammars/tree-sitter-hcl
     revision: 64ad62785d442eb4d45df3a1764962dafd5bc98b
@@ -358,6 +497,9 @@ grammars:
     url: https://github.com/ngalaiko/tree-sitter-go-template
     revision: 06b2fd2ac32a7be71cdcf925eeeb868a68e2acde
     location: dialects/helm
+  helma:
+    url: https://github.com/kevinkeckeis/tree-sitter-helma
+    revision: db3ede53e9a29631fbf0835483caecef9b39d1fd
   hjson:
     url: https://github.com/winston0410/tree-sitter-hjson
     revision: 02fa3b79b3ff9a296066da6277adfc3f26cbc9e0
@@ -366,6 +508,9 @@ grammars:
     url: https://github.com/tree-sitter-grammars/tree-sitter-hlsl
     revision: bab9111922d53d43668fabb61869bec51bbcb915
     requires: [cpp]
+  hlsplaylist:
+    url: https://github.com/Freed-Wu/tree-sitter-hlsplaylist
+    revision: 3bfda9271e3adb08d35f47a2102fe957009e1c55
   hocon:
     url: https://github.com/antosha417/tree-sitter-hocon
     revision: c390f10519ae69fdb03b3e5764f5592fb6924bcc
@@ -389,12 +534,21 @@ grammars:
   hyprlang:
     url: https://github.com/tree-sitter-grammars/tree-sitter-hyprlang
     revision: cecd6b748107d9da1f7b4ca03ef95f1f71d93b8f
+  ibmhlasm:
+    url: https://github.com/janus-llm/tree-sitter-ibmhlasm
+    revision: 5f7ef6f2c4628f46fb5155eb1ac59df5e8de8ee6
   idl:
     url: https://github.com/cathaysia/tree-sitter-idl
     revision: bba2a7b82ee5a6619463da9871adf4bdc7ff08c6
   idris:
     url: https://github.com/kayhide/tree-sitter-idris
     revision: 5104c80fda9cb767f8d8000452c38ddf09ecb382
+  idris2:
+    url: https://github.com/gwerbin/tree-sitter-idris2
+    revision: a307cead536c1ba8143541a3df0a72a1f858efa4
+  iex:
+    url: https://github.com/elixir-lang/tree-sitter-iex
+    revision: 39f20bb51f502e32058684e893c0c0b00bb2332c
   ini:
     url: https://github.com/justinmk/tree-sitter-ini
     revision: e4018b5176132b4f3c5d6e61cea383f42288d0f5
@@ -405,6 +559,15 @@ grammars:
     url: https://github.com/tree-sitter-grammars/tree-sitter-ispc
     revision: ba1bb38ac8ddfa6aa7571cbfe9b4d029f7f77447
     requires: [c]
+  jack:
+    url: https://github.com/MSkrzypietz/tree-sitter-jack
+    revision: b34f473ea65011a1b6329cda974828e9dac183a7
+  jakt:
+    url: https://github.com/SerenityOS/tree-sitter-jakt
+    revision: e67a5de093cab9eb79be721bf39bc9115193534a
+  janet:
+    url: https://github.com/GrayJack/tree-sitter-janet
+    revision: 64db751b233ba44ce06fa6c729701bdf87779011
   janet_simple:
     url: https://github.com/sogaiu/tree-sitter-janet-simple
     revision: 3c1bdcfff374138da03a1db25c75efce623910fe
@@ -423,6 +586,9 @@ grammars:
     revision: v0.13.1
     location: tree-sitter-jinja
     requires: [jinja_inline]
+  jinja2:
+    url: https://github.com/Goldziher/tree-sitter-jinja2
+    revision: a4f8f18f3d58a0b7cfdcbd8b0a1845c9a85c640d
   jinja_inline:
     url: https://github.com/cathaysia/tree-sitter-jinja
     revision: v0.13.1
@@ -430,6 +596,9 @@ grammars:
   jjdescription:
     url: https://github.com/ribru17/tree-sitter-jjdescription
     revision: v1.0.3
+  jpp:
+    url: https://github.com/nitreojs/tree-sitter-jpp
+    revision: 21284b6f1ea0ee84f10fd80d11a2b765578eafbe
   jq:
     url: https://github.com/flurie/tree-sitter-jq
     revision: c204e36d2c3c6fce1f57950b12cabcc24e5cc4d9
@@ -442,6 +611,14 @@ grammars:
   json5:
     url: https://github.com/Joakker/tree-sitter-json5
     revision: 248b8564567087d7866be76569b182f6dd7e14e9
+  json_schema:
+    url: https://github.com/tree-sitter-grammars/tree-sitter-yaml
+    revision: a1c4812a73ec5e089de8e441fdea3a921e8d5079
+    location: schema/json
+  jsonc:
+    url: https://gitlab.com/WhyNotHugo/tree-sitter-jsonc
+    revision: 02b01653c8a1c198ae7287d566efa86a135b30d5
+    requires: [json]
   jsonnet:
     url: https://github.com/sourcegraph/tree-sitter-jsonnet
     revision: ddd075f1939aed8147b7aa67f042eda3fce22790
@@ -464,6 +641,9 @@ grammars:
   kitty:
     url: https://github.com/OXY2DEV/tree-sitter-kitty
     revision: 0e3eca6e786356bd37b1633f5e8b5a1c864333c1
+  koka:
+    url: https://github.com/koka-community/tree-sitter-koka
+    revision: 07b1ce29a06656b552f7f198e572499062ccfffe
   kos:
     url: https://github.com/kos-lang/tree-sitter-kos
     revision: a7338629da17c5246dc2129cd2a493a6ee59e922
@@ -483,12 +663,22 @@ grammars:
     url: https://github.com/latex-lsp/tree-sitter-latex
     revision: fa8df448fc2c0192a8c2f8cfc97de53cb2b4ecb9
     generate: true
+  lean:
+    url: https://github.com/Julian/tree-sitter-lean
+    revision: eb87b4b1387e7962652075f5d1506119a8dfdea4
   ledger:
     url: https://github.com/cbarrete/tree-sitter-ledger
     revision: d5f3973cfe2d42f98819336ce6334ada75b7696f
+  legacy_schema:
+    url: https://github.com/tree-sitter-grammars/tree-sitter-yaml
+    revision: a1c4812a73ec5e089de8e441fdea3a921e8d5079
+    location: schema/legacy
   leo:
     url: https://github.com/r001/tree-sitter-leo
     revision: 6bc5564917edacd070afc4d33cf5e2e677831ea9
+  lilypond:
+    url: https://github.com/tristanperalta/tree-sitter-lilypond
+    revision: 0bb6c9475e45bd45bcd6143b8a11fba61bdff85d
   linkerscript:
     url: https://github.com/tree-sitter-grammars/tree-sitter-linkerscript
     revision: f99011a3554213b654985a4b0a65b3b032ec4621
@@ -498,9 +688,15 @@ grammars:
   liquidsoap:
     url: https://github.com/savonet/tree-sitter-liquidsoap
     revision: 91ac373040bf680ece3e2eea69735b3c38a3766c
+  lispex:
+    url: https://github.com/studiohaze/tree-sitter-lispex
+    revision: 4506d06d8ed6de4bcfb0e00d81cee65081842622
   llvm:
     url: https://github.com/benwilliamgraham/tree-sitter-llvm
     revision: 2914786ae6774d4c4e25a230f4afe16aa68fe1c1
+  llvm_mir:
+    url: https://github.com/Flakebi/tree-sitter-llvm-mir
+    revision: d166ff8c5950f80b0a476956e7a0ad2f27c12505
   lua:
     url: https://github.com/tree-sitter-grammars/tree-sitter-lua
     revision: 10fe0054734eec83049514ea2e718b2a56acd0c9
@@ -517,9 +713,22 @@ grammars:
   m68k:
     url: https://github.com/grahambates/tree-sitter-m68k
     revision: ab9f2ad96db56619d05a6474a52e3dbdd705a637
+  magik:
+    url: https://github.com/krn-robin/tree-sitter-magik
+    revision: ed72470ac75542bf4b6e6ba683a3f4489d75c647
+  mail:
+    url: https://github.com/stevenxxiu/tree-sitter-mail
+    revision: 8d2905d06a15586652c3a73387b4170424201e1a
   make:
     url: https://github.com/tree-sitter-grammars/tree-sitter-make
     revision: 70613f3d812cbabbd7f38d104d60a409c4008b43
+  mal:
+    url: https://github.com/sogaiu/tree-sitter-mal
+    revision: 759751b74ebe5ec2ed90f955deadd44e568bdbde
+  mandbconfig:
+    url: https://github.com/TornaxO7/tree-sitter-man-db-config
+    revision: d6eb82027c355e70f8186a47d17e6afd97fc7c81
+    generate: true
   markdown:
     url: https://github.com/tree-sitter-grammars/tree-sitter-markdown
     revision: 41ff24a6c775492c543b09228aeb98d1cd2b3a0f
@@ -529,9 +738,15 @@ grammars:
     url: https://github.com/tree-sitter-grammars/tree-sitter-markdown
     revision: 41ff24a6c775492c543b09228aeb98d1cd2b3a0f
     location: tree-sitter-markdown-inline
+  math:
+    url: https://github.com/DerekStride/tree-sitter-math
+    revision: ed50340a0c331b5b2559fa69d8c530b2aca4d309
   matlab:
     url: https://github.com/acristoffers/tree-sitter-matlab
     revision: 1bdb8cf5e73620892a199f659ceb9c06d02e4b2f
+  mcfunction:
+    url: https://github.com/bbfh-dev/tree-sitter-mcfunction
+    revision: d96ad2794d2f3b21f146e3203546ab5776874dac
   menhir:
     url: https://github.com/tmcgilchrist/tree-sitter-menhir
     revision: c627248d76a61be0bd8114f0b11e6320eb83666e
@@ -545,6 +760,18 @@ grammars:
     url: https://github.com/artagnon/tree-sitter-mlir
     revision: a07be11d7689880d6ad867c0dbe1d68e34ddc626
     generate: true
+  modelica:
+    url: https://github.com/OpenModelica/tree-sitter-modelica
+    revision: aa3ea6b659827969c81d8febca37e08d36307a3a
+  monkey:
+    url: https://github.com/jamestrew/tree-sitter-monkey
+    revision: 9a71b0cd2cb1254c47624ae2a0b2110db329dbaa
+  move:
+    url: https://github.com/tree-sitter-grammars/tree-sitter-move
+    revision: b8ca25518749be10562455fd081a3dab30b93b8b
+  muttrc:
+    url: https://github.com/neomutt/tree-sitter-muttrc
+    revision: 173b0ab53a9c07962c9777189c4c70e90f1c1837
   nasm:
     url: https://github.com/naclsn/tree-sitter-nasm
     revision: d1b3638d017f2a8585e26dcfc66fe1df94185e30
@@ -567,6 +794,15 @@ grammars:
   nix:
     url: https://github.com/nix-community/tree-sitter-nix
     revision: 1633dacf24b23a966b5d136120360cf0c74bf895
+  noir:
+    url: https://github.com/hhamud/tree-sitter-noir
+    revision: 89cc4dbbfbc4ab3fadf75bf8f5c54d6a5f8ce682
+  nois:
+    url: https://github.com/nois-lang/tree-sitter-nois
+    revision: 0e9c9e962177dc0a17d6bd79ff14330334466800
+  norg_meta:
+    url: https://github.com/nvim-neorg/tree-sitter-norg-meta
+    revision: 729d4e54fb881ba0ddf0f925ec78401354c7c6db
   nqc:
     url: https://github.com/tree-sitter-grammars/tree-sitter-nqc
     revision: 14e6da1627aaef21d2b2aa0c37d04269766dcc1d
@@ -589,6 +825,10 @@ grammars:
     revision: a1c562e73ab787dcc69fdc2e5510c53bbce5364f
     location: grammars/interface
     requires: [ocaml]
+  ocaml_type:
+    url: https://github.com/tree-sitter/tree-sitter-ocaml
+    revision: a1c562e73ab787dcc69fdc2e5510c53bbce5364f
+    location: grammars/type
   ocamllex:
     url: https://github.com/atom-ocaml/tree-sitter-ocamllex
     revision: 64d543e98b4092e2efe5d0c93d78ff4db9cbff39
@@ -596,6 +836,21 @@ grammars:
   odin:
     url: https://github.com/tree-sitter-grammars/tree-sitter-odin
     revision: d2ca8efb4487e156a60d5bd6db2598b872629403
+  ohm:
+    url: https://github.com/novusnota/tree-sitter-ohm
+    revision: a1de3e748a185a335b446613aaeff1eb10e83cdf
+  openscad:
+    url: https://github.com/bollian/tree-sitter-openscad
+    revision: bb1e12023e59489c0892af0c0c9a5b323af69df6
+  org:
+    url: https://github.com/milisims/tree-sitter-org
+    revision: 64cfbc213f5a83da17632c95382a5a0a2f3357c1
+  p4:
+    url: https://github.com/ace-design/tree-sitter-p4
+    revision: 9ff2d7b498fffbb7b311f30d5f3f4a9068302aea
+  papyrus:
+    url: https://github.com/open-papyrus/tree-sitter-papyrus
+    revision: caeb8d91c3ce46699bbb85dc08ce3790d7cea46f
   pascal:
     url: https://github.com/Isopod/tree-sitter-pascal
     revision: 3a274dce7346b7d5e3238ff7450e0a45c0701d78
@@ -609,6 +864,9 @@ grammars:
     url: https://github.com/tree-sitter-perl/tree-sitter-perl
     revision: b5093852a9403eefd1ff87ea932bae141737d57c
     generate: true
+  pgn:
+    url: https://github.com/rolandwalker/tree-sitter-pgn
+    revision: 85fb5a2f09dbd70b0028c04c4177d2e20979211e
   php:
     url: https://github.com/tree-sitter/tree-sitter-php
     revision: c1e13490bd656b8869cd47e6f74997ed46750a08
@@ -627,6 +885,11 @@ grammars:
   pkl:
     url: https://github.com/apple/tree-sitter-pkl
     revision: 438dc0ddd3785ffa4d173a91fa956e193957d022
+  plantuml:
+    url: https://github.com/kreuzberg-dev/tree-sitter-language-pack
+    revision: 3743653e980f98798948732e26e450e2a3db7a2f
+    location: grammars/plantuml
+    generate: true
   po:
     url: https://github.com/tree-sitter-grammars/tree-sitter-po
     revision: bd860a0f57f697162bf28e576674be9c1500db5e
@@ -640,6 +903,9 @@ grammars:
   pony:
     url: https://github.com/tree-sitter-grammars/tree-sitter-pony
     revision: 73ff874ae4c9e9b45462673cbc0a1e350e2522a7
+  posix_awk:
+    url: https://github.com/konomanoasa/tree-sitter-posix-awk
+    revision: f1905272ca2916967407f19eed663a522534ce4c
   powershell:
     url: https://github.com/airbus-cert/tree-sitter-powershell
     revision: 65ea6919e816a7ac142acec7ee72757f89db8439
@@ -649,6 +915,19 @@ grammars:
   prisma:
     url: https://github.com/victorhqc/tree-sitter-prisma
     revision: 3556b2c1f20ec9ac91e92d32c43d9d2a0ca3cc49
+  problog:
+    url: https://codeberg.org/foxy/tree-sitter-prolog
+    revision: d8d415f6a1cf80ca138524bcc395810b176d40fa
+    location: grammars/problog
+  prolog:
+    url: https://codeberg.org/foxy/tree-sitter-prolog
+    revision: d8d415f6a1cf80ca138524bcc395810b176d40fa
+    location: grammars/prolog
+  promela:
+    url: https://github.com/kreuzberg-dev/tree-sitter-language-pack
+    revision: 3743653e980f98798948732e26e450e2a3db7a2f
+    location: grammars/promela
+    generate: true
   promql:
     url: https://github.com/MichaHoffmann/tree-sitter-promql
     revision: 77625d78eebc3ffc44d114a07b2f348dff3061b0
@@ -691,6 +970,9 @@ grammars:
     url: https://github.com/yuja/tree-sitter-qmljs
     revision: de96ed62abded51fcdfcbeaaa120e0dd0d20c697
     requires: [ecma]
+  quakec:
+    url: https://github.com/vkazanov/tree-sitter-quakec
+    revision: 268be403609e944a45e5620c49cbbd6683b7f676
   query:
     url: https://github.com/tree-sitter-grammars/tree-sitter-query
     revision: 8e9e223812ff30854fbc912adbec696ba5f0e023
@@ -700,6 +982,9 @@ grammars:
   racket:
     url: https://github.com/6cdh/tree-sitter-racket
     revision: b3cbbde75ce2de3079e33c7fe90bd41b1d45be48
+  radvd:
+    url: https://github.com/mdspan/tree-sitter-radvd
+    revision: 9b7c9cbd531f791b6a2bd537fde1a4df7a3fd769
   ralph:
     url: https://github.com/alephium/tree-sitter-ralph
     revision: f6d81bf7a4599c77388035439cf5801cd461ff77
@@ -718,6 +1003,9 @@ grammars:
   readline:
     url: https://github.com/tree-sitter-grammars/tree-sitter-readline
     revision: 6b744c527aebd12e46a5ecb3aebdb8d621a8e83e
+  rec:
+    url: https://github.com/thmsmlr/tree-sitter-rec
+    revision: a7732557aaa55e6947729e354950434dd775aae0
   regex:
     url: https://github.com/tree-sitter/tree-sitter-regex
     revision: b2ac15e27fce703d2f37a79ccd94a5c0cbe9720b
@@ -748,9 +1036,24 @@ grammars:
   ron:
     url: https://github.com/tree-sitter-grammars/tree-sitter-ron
     revision: 78938553b93075e638035f624973083451b29055
+  ros_interface:
+    url: https://github.com/SuperJappie08/tree-sitter-ros-interface
+    revision: 9eed3703424441e1c0fec97cb911cfa199bbeef5
+  rpmbash:
+    url: https://gitlab.com/cryptomilk/tree-sitter-rpmspec
+    revision: ea82a3995d079055fa08133319a1f22aa68c5b4d
+    location: rpmbash
+  rpmspec:
+    url: https://gitlab.com/cryptomilk/tree-sitter-rpmspec
+    revision: ea82a3995d079055fa08133319a1f22aa68c5b4d
+    location: rpmspec
   rst:
     url: https://github.com/stsewd/tree-sitter-rst
     revision: a60f1070b824cb8bb8409b4b6d7da0d07997c30e
+  rtf:
+    url: https://github.com/GoodNotes/tree-sitter-rtf
+    revision: 3bbc47cb5d991bef4ebab1118459f6c8d5064c54
+    generate: true
   ruby:
     url: https://github.com/tree-sitter/tree-sitter-ruby
     revision: ad907a69da0c8a4f7a943a7fe012712208da6dee
@@ -760,6 +1063,12 @@ grammars:
   rust:
     url: https://github.com/tree-sitter/tree-sitter-rust
     revision: 77a3747266f4d621d0757825e6b11edcbf991ca5
+  sas:
+    url: https://github.com/ix-infrastructure/tree-sitter-sas
+    revision: 657dde82c9a81d3f4fdd792be3b5042d600e0322
+  satysfi:
+    url: https://github.com/monaqa/tree-sitter-satysfi
+    revision: 5519c547418ecb31ac7d63e64653aed726b5d1c3
   scala:
     url: https://github.com/tree-sitter/tree-sitter-scala
     revision: 5bcbc364dd22214a2b7266da7fb9f8150846845a
@@ -769,14 +1078,34 @@ grammars:
   scheme:
     url: https://github.com/6cdh/tree-sitter-scheme
     revision: 45c72463ac4260ef6e07d1c0642ed43d4e9957b4
+  scilab:
+    url: https://github.com/nicolas-graves/tree-sitter-scilab
+    revision: 0a3e26418cbf7f850b35426a4fd29ce0fa0c8f51
+    generate: true
   scss:
     url: https://github.com/serenadeai/tree-sitter-scss
     revision: c478c6868648eff49eb04a4df90d703dc45b312a
     requires: [css]
+  sdml:
+    url: https://github.com/sdm-lang/tree-sitter-sdml
+    revision: 7dae983f0f827bde51eaa555230f969e312c88b1
+  sed:
+    url: https://github.com/konomanoasa/tree-sitter-sed
+    revision: 694d7dd9b678d9f3772e1a202c614e155bd50929
+  sed_ere:
+    url: https://github.com/konomanoasa/tree-sitter-sed
+    revision: 694d7dd9b678d9f3772e1a202c614e155bd50929
+    location: sed_ere
+  sexp:
+    url: https://github.com/leostera/tree-sitter-sexp
+    revision: b46b9f784b3e31bcbc0632f3294f1af6ba049241
   sflog:
     url: https://github.com/aheber/tree-sitter-sfapex
     revision: 06b8d2dc9258066df4139592c876bf5c37ce9fe5
     location: sflog
+  sh:
+    url: https://github.com/konomanoasa/tree-sitter-sh
+    revision: 73b68f2f06c20102316ee010ddca7f8e52ee320f
   slang:
     url: https://github.com/tree-sitter-grammars/tree-sitter-slang
     revision: 1dbcc4abc7b3cdd663eb03d93031167d6ed19f56
@@ -789,9 +1118,21 @@ grammars:
   smali:
     url: https://github.com/tree-sitter-grammars/tree-sitter-smali
     revision: fdfa6a1febc43c7467aa7e937b87b607956f2346
+  smallbasic:
+    url: https://github.com/comom87/tree-sitter-smallbasic
+    revision: 4c732d2407dcf2831bbb4e4d4aebb339b7f11183
+  smalltalk:
+    url: https://github.com/tom95/tree-sitter-smalltalk
+    revision: f5d63d37ebb135fd0eb0441a51d5ccdf933c6537
+  smarty:
+    url: https://github.com/Kibadda/tree-sitter-smarty
+    revision: 10d7ec727362b2978d686b544cee96568e297aae
   smithy:
     url: https://github.com/indoorvivants/tree-sitter-smithy
     revision: ec4fe14586f2b0a1bc65d6db17f8d8acd8a90433
+  sml:
+    url: https://github.com/MatthewFluet/tree-sitter-sml
+    revision: fd4b4955bb998262840ab8119885b3edf20ea75a
   snakemake:
     url: https://github.com/osthomas/tree-sitter-snakemake
     revision: 68010430c3e51c0e84c1ce21c6551df0e2469f51
@@ -809,6 +1150,9 @@ grammars:
     url: https://github.com/aheber/tree-sitter-sfapex
     revision: 06b8d2dc9258066df4139592c876bf5c37ce9fe5
     location: sosl
+  souffle:
+    url: https://github.com/langston-barrett/tree-sitter-souffle
+    revision: 0ca94fad4422bc9a391f81418b5716e3af00ed2f
   sourcepawn:
     url: https://github.com/nilshelmig/tree-sitter-sourcepawn
     revision: 2ef2d389c29b952f8b23909783f7d3c7972046f5
@@ -818,15 +1162,31 @@ grammars:
   sproto:
     url: https://github.com/hanxi/tree-sitter-sproto
     revision: d554c1456e35e7b2690552d52921c987d0cf6799
+  sqf:
+    url: https://github.com/Tuupertunut/tree-sitter-sqf
+    revision: 0f66ff5b9f47283fa9d51f639a7c8d926c3e18c6
   sql:
     url: https://github.com/derekstride/tree-sitter-sql
     revision: 2d088525f3f986108d969dab526a0d7129281e24
+  sql_bigquery:
+    url: https://github.com/takegue/tree-sitter-sql-bigquery
+    revision: c0c4f0ed7b87846cb1be19df5d638ca227a9fe41
+  sqlite:
+    url: https://github.com/dhcmrlchtdj/tree-sitter-sqlite
+    revision: 993be0a91c0c90b0cc7799e6ff65922390e2cefe
   squirrel:
     url: https://github.com/tree-sitter-grammars/tree-sitter-squirrel
     revision: 072c969749e66f000dba35a33c387650e203e96e
+  ssh_client_config:
+    url: https://github.com/metio/tree-sitter-ssh-client-config
+    revision: 4abd07dc3884124d60e37e1f2dd98a1676859ae0
   ssh_config:
     url: https://github.com/tree-sitter-grammars/tree-sitter-ssh-config
     revision: 0c35b243392268f48fd096607da192d76c843398
+  stan:
+    url: https://github.com/WardBrian/tree-sitter-stan
+    revision: 5cb0af258b56a422da16eb372b1bbe422f136e52
+    location: grammars/stan
   starlark:
     url: https://github.com/tree-sitter-grammars/tree-sitter-starlark
     revision: a453dbf3ba433db0e5ec621a38a7e59d72e4dc69
@@ -846,6 +1206,9 @@ grammars:
   surface:
     url: https://github.com/connorlay/tree-sitter-surface
     revision: f4586b35ac8548667a9aaa4eae44456c1f43d032
+  surrealdb:
+    url: https://github.com/dariuscorvus/tree-sitter-surrealdb
+    revision: 17a7ed4481bdaaa35a1372f3a94bc851d634a19e
   svelte:
     url: https://github.com/tree-sitter-grammars/tree-sitter-svelte
     revision: ae5199db47757f785e43a14b332118a5474de1a2
@@ -860,6 +1223,10 @@ grammars:
   sxhkdrc:
     url: https://github.com/RaafatTurki/tree-sitter-sxhkdrc
     revision: 440d5f913d9465c9c776a1bd92334d32febcf065
+  systemrdl:
+    url: https://github.com/SystemRDL/tree-sitter-systemrdl
+    revision: 2c27e329f7724e39f40439e68e22133e285a3e3b
+    generate: true
   systemtap:
     url: https://github.com/ok-ryoko/tree-sitter-systemtap
     revision: f2b378a9af0b7e1192cff67a5fb45508c927205d
@@ -905,12 +1272,23 @@ grammars:
   tlaplus:
     url: https://github.com/tlaplus-community/tree-sitter-tlaplus
     revision: add40814fda369f6efd989977b2c498aaddde984
+  tmux:
+    url: https://github.com/Freed-Wu/tree-sitter-tmux
+    revision: d974a14c2ca7b6303588c813e120864db0f7ab02
+    generate: true
   todotxt:
     url: https://github.com/arnarg/tree-sitter-todotxt
     revision: 3937c5cd105ec4127448651a21aef45f52d19609
   toml:
     url: https://github.com/tree-sitter-grammars/tree-sitter-toml
     revision: 64b56832c2cffe41758f28e05c756a3a98d16f41
+  tptp:
+    url: https://github.com/jcschuster/lang-tptp
+    revision: eef51d1364d40100f5a8754987367b3cddfb67a8
+    location: packages/tree-sitter-tptp
+  tsq:
+    url: https://github.com/tree-sitter/tree-sitter-tsq
+    revision: 49da6de661be6a07cb51018880ebe680324e7b82
   tsv:
     url: https://github.com/tree-sitter-grammars/tree-sitter-csv
     revision: f6bf6e35eb0b95fbadea4bb39cb9709507fcb181
@@ -920,12 +1298,21 @@ grammars:
     revision: 75b3874edb2dc714fb1fd77a32013d0f8699989f
     location: tsx
     requires: [ecma, jsx, typescript]
+  tucan:
+    url: https://github.com/mrnugget/tree-sitter-tucan
+    revision: 14269f79d6be0aa93f214f9315711138ad119658
+  tucanir:
+    url: https://github.com/mrnugget/tree-sitter-tucanir
+    revision: ce4d5439ae986bf4125468ac6023ab81c8bbe1b9
   turtle:
     url: https://github.com/GordianDziwis/tree-sitter-turtle
     revision: 7f789ea7ef765080f71a298fc96b7c957fa24422
   twig:
     url: https://github.com/gbprod/tree-sitter-twig
     revision: 2208d2a3c3ee7ef378e97df2e51c18feb7ee9dfc
+  twitchchat:
+    url: https://github.com/rockerBOO/tree-sitter-twitchchat
+    revision: 51c4348f7fe790160440a41e591aec3dd25f445a
   typescript:
     url: https://github.com/tree-sitter/tree-sitter-typescript
     revision: 75b3874edb2dc714fb1fd77a32013d0f8699989f
@@ -946,6 +1333,12 @@ grammars:
   ungrammar:
     url: https://github.com/tree-sitter-grammars/tree-sitter-ungrammar
     revision: debd26fed283d80456ebafa33a06957b0c52e451
+  unified_diff:
+    url: https://github.com/hsaliak/tree-sitter-unified-diff
+    revision: 95ff5ede9d906914b3393260f938d93bd94de2a4
+  unifieddiff:
+    url: https://github.com/monaqa/tree-sitter-unifieddiff
+    revision: d4556131c279d73961943a2ebf878198ab7976a6
   unison:
     url: https://github.com/kylegoetz/tree-sitter-unison
     revision: f3360279ea9e788e52a725b7dec8509bc44cae45
@@ -963,9 +1356,30 @@ grammars:
   vala:
     url: https://github.com/vala-lang/tree-sitter-vala
     revision: dff1b1cf0c80ce625902b90359dbd50be6bfdbde
+  varlink:
+    url: https://github.com/bachorp/tree-sitter-varlink
+    revision: 95f420e12b703fdc66cd0c2c46c801fe189a178b
+  vb_dotnet:
+    url: https://github.com/CodeAnt-AI/tree-sitter-vb-dotnet
+    revision: cfca210ce8fdcb5245bd9cd5c47ce0a21a8488d5
+  vba:
+    url: https://github.com/arrmee-wt/tree-sitter-vba
+    revision: b9c535fe22f556aa4e7d5ec117f255bc0dea7be1
+  vcard:
+    url: https://github.com/TitouanReal/tree-sitter-vcard
+    revision: 8c0777114ca3dea2872809d75a629eac7013a413
+  vcl:
+    url: https://github.com/ntsk/tree-sitter-vcl
+    revision: 13f1ed8601543762c01925362420537acf78c8f3
   vento:
     url: https://github.com/ventojs/tree-sitter-vento
     revision: edd6596d4b0f392b87fc345dc26d84a6c32f7059
+  verilog:
+    url: https://github.com/tree-sitter/tree-sitter-verilog
+    revision: 227d277b6a1a5e2bf818d6206935722a7503de08
+  vespa:
+    url: https://github.com/bartek/tree-sitter-vespa
+    revision: 618c5b1c9b92daac0b7dd0b41c65158437dbeec5
   vhdl:
     url: https://github.com/jpt13653903/tree-sitter-vhdl
     revision: 9227191efb27264fd10544936126a26cb21522da
@@ -985,6 +1399,13 @@ grammars:
     url: https://github.com/tree-sitter-grammars/tree-sitter-vue
     revision: ce8011a414fdf8091f4e4071752efc376f4afb08
     requires: [html_tags]
+  wast:
+    url: https://github.com/mkatychev/tree-sitter-wasm
+    revision: ec42b8446502783edad7f34cbfd0d9051ea672ee
+    location: wast
+  wat:
+    url: https://github.com/g-plane/tree-sitter-wat
+    revision: e3769473b2d90643d8af500b5cfc2f25a674888a
   wgsl:
     url: https://github.com/szebniok/tree-sitter-wgsl
     revision: 40259f3c77ea856841a4e0c4c807705f3e4a2b65
@@ -1000,6 +1421,9 @@ grammars:
   wxml:
     url: https://github.com/BlockLune/tree-sitter-wxml
     revision: 1cc1761c8c11cacab5516dbe64e20ee689aa4428
+  x86asm:
+    url: https://github.com/bearcove/tree-sitter-x86asm
+    revision: 9d028294a5f34188cd2cfcd290a2ec0ad31107e0
   xcompose:
     url: https://github.com/tree-sitter-grammars/tree-sitter-xcompose
     revision: a51d6366f041dbefec4da39a7eb3168a9b1cbc0e
@@ -1008,6 +1432,14 @@ grammars:
     revision: 5000ae8f22d11fbe93939b05c1e37cf21117162d
     location: xml
     requires: [dtd]
+  xml_django:
+    url: https://github.com/kraken-tech/tree-sitter-xml-django
+    revision: 2d421b2f1146e65024617126d5216804d5574e4f
+  xquery:
+    url: https://github.com/kreuzberg-dev/tree-sitter-language-pack
+    revision: 3743653e980f98798948732e26e450e2a3db7a2f
+    location: grammars/xquery
+    generate: true
   xresources:
     url: https://github.com/ValdezFOmar/tree-sitter-xresources
     revision: v1.0.0
@@ -1020,6 +1452,12 @@ grammars:
   yuck:
     url: https://github.com/tree-sitter-grammars/tree-sitter-yuck
     revision: 6c60112b3b3e739fb1ca4a8ea4bea2b6ffe11318
+  zathurarc:
+    url: https://github.com/Freed-Wu/tree-sitter-zathurarc
+    revision: 0554b4a5d313244b7fc000cbb41c04afae4f4e31
+  zeek:
+    url: https://github.com/zeek/tree-sitter-zeek
+    revision: 9dfb48e4387fd504b5d5b3408562ddd79e7dc6cd
   zig:
     url: https://github.com/tree-sitter-grammars/tree-sitter-zig
     revision: 6479aa13f32f701c383083d8b28360ebd682fb7d
