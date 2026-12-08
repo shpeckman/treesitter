@@ -31,6 +31,7 @@ describe TreeSitter::FileType do
     TreeSitter::FileType.detect("x", "#!/bin/specsh").should eq("spec_lang")
     TreeSitter::FileType.for_language_id("spec-language").should eq("spec_lang")
     TreeSitter::FileType.extensions("spec_lang").should contain("speclang")
+    TreeSitter::FileType.names("spec_lang").should eq(["Specfile"])
   end
 end
 
@@ -86,6 +87,12 @@ describe TreeSitter::Locals do
   end
 end
 
+private class WideIndents < TreeSitter::Indents
+  def display_column(row : Int32, column : Int32) : Int32
+    super + 2
+  end
+end
+
 describe TreeSitter::Indents do
   text = %({\n  "a": [\n    1,\n\n  ],\n  "b": 2\n}\n)
 
@@ -115,6 +122,13 @@ describe TreeSitter::Indents do
     query = TreeSitter::Query.new(JSON_GRAMMAR, "[(object) (array)] @indent [\"}\" \"]\"] @outdent")
     indents = TreeSitter::Indents.new(query, ide_tree(text).root, text, convention: :helix, width: 2)
     (0..6).map { |row| indents.indent(row) }.should eq([0, 2, 4, 4, 2, 2, 0])
+  end
+
+  it "aligns to an open delimiter, measured by #display_column" do
+    aligned = %({"日本": [1,\n2]}\n)
+    query = TreeSitter::Query.new(JSON_GRAMMAR, %((array) @indent.align (#set! indent.open_delimiter "[")))
+    TreeSitter::Indents.new(query, ide_tree(aligned).root, aligned).indent(1).should eq(8)
+    WideIndents.new(query, ide_tree(aligned).root, aligned).indent(1).should eq(10)
   end
 
   it "measures tabs to the tab stop" do

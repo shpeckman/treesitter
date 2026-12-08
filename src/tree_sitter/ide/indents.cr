@@ -175,8 +175,9 @@ module TreeSitter
       Indents.indentation(line(row), @tabstop)
     end
 
-    # The display column of byte *column* of *row*.
-    private def display_column(row : Int32, column : Int32) : Int32
+    # :nodoc:
+    # Returns the display column of byte *column* of row *row*: a subclass overrides it to measure wide characters.
+    def display_column(row : Int32, column : Int32) : Int32
       result = 0
       line(row).byte_slice(0, column).each_char do |char|
         result += char == '\t' ? @tabstop - result % @tabstop : 1

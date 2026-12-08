@@ -200,6 +200,9 @@ tools/grammars.sh -r other.yml list   # another registry
   (`Slice(UInt8)`), `external_symbol_map` and `external_scanner` (tuple of
   the five scanner function pointers).
 - `HighlightConfiguration#highlight_index(capture)` and `#locals_pattern?`.
+- `Indents#display_column(row, byte)` measures the display column of an
+  `@indent.align`/`@anchor` delimiter; a subclass overrides it for wide
+  characters.
 
 ## Errors
 

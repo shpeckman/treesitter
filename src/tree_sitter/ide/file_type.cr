@@ -21,6 +21,7 @@ module TreeSitter
       "bibtex"          => %w(bib),
       "c"               => %w(c h),
       "c_sharp"         => %w(cs),
+      "chatito"         => %w(chatito),
       "clojure"         => %w(clj cljs cljc edn),
       "cmake"           => %w(cmake),
       "commonlisp"      => %w(lisp cl),
@@ -200,6 +201,11 @@ module TreeSitter
     # Returns the extensions (without the dot) that detect *grammar*.
     def self.extensions(grammar : String) : Array(String)
       @@extensions.compact_map { |key, value| key if value == grammar }
+    end
+
+    # Returns the file names that detect *grammar*.
+    def self.names(grammar : String) : Array(String)
+      @@names.compact_map { |key, value| key if value == grammar }
     end
   end
 end
