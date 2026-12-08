@@ -334,7 +334,7 @@ pair.value   # Json::Value (a supertype alias)
 
 - `TreeSitter::FileType.detect(path, content = nil)` returns the grammar name for a file by its name (`Makefile`), extension (`rs`, then lowercased) or `#!` line, and `.for_language_id(id)` the one for an LSP language id (`shellscript` → `bash`, `typescriptreact` → `tsx`; `plaintext` → `nil`). `.register(grammar, extensions:, names:, interpreters:, language_ids:)` adds or overrides entries; `.extensions(grammar)` and `.names(grammar)` list a grammar's extensions and file names.
 - `TreeSitter::Folds.rows(query, node, source)` returns the rows of each multi-line `@fold` capture (first..last, a node ending at column 0 ends a row earlier), outer first.
-- `TreeSitter::Locals.new(query, root, source)` resolves a locals query: `#symbol(byte | point)` is the innermost definition or reference there, `#definition(node)` the `Definition` (node, name, kind) it names in the innermost enclosing scope that defines it, `#references(node)` every occurrence resolving to that definition, `#definitions(node)` the names visible there, innermost first. Captures `@local.scope`, `@local.definition[.kind]`, `@local.reference` (or the legacy `@scope`, `@definition.*`, `@reference`); `(#set! local.scope-inherits false)` and `(#set! definition.<kind>.scope parent|global)` behave as in Neovim.
+- `TreeSitter::Locals.new(query, root, source)` resolves a locals query: `#symbol(byte | point)` is the innermost definition or reference there, `#definition(node)` the `Definition` (node, name, kind) it names in the innermost enclosing scope that defines it, `#references(node)` every occurrence resolving to that definition, `#definitions(node)` the names visible there, innermost first, and `#definitions` every definition in text order. Captures `@local.scope`, `@local.definition[.kind]`, `@local.reference` (or the legacy `@scope`, `@definition.*`, `@reference`); `(#set! local.scope-inherits false)` and `(#set! definition.<kind>.scope parent|global)` behave as in Neovim.
 - `TreeSitter::Indents.new(query, root, text, convention: :nvim, width: 4, tabstop: 8, rows: nil)` computes `#indent(row)`: the display width of a row's indentation, or `nil` to keep it. `Convention::Nvim` follows nvim-treesitter's `indent.lua` (legacy capture names such as `@indent` and `@branch` included), `Convention::Helix` Helix's `@indent`/`@outdent`/`@align`/`@extend` rules. *rows* limits the query run; `Indents.window(root, rows)` widens rows to whole top-level nodes for it.
 
 ```crystal
@@ -388,7 +388,7 @@ Options: `-j N` builds N grammars in parallel (default: the number of CPUs, at m
 
 A grammar is `modified` when its installed queries were edited after installation; `install` keeps them until `--force` is given.
 
-`sync` rebuilds `queries/` from scratch: the shared query source (nvim-treesitter), each entry's own `queries` directory, each grammar's `tags.scm` (from `<location>/queries/` or `queries/` of its repository) when the other sources have none, and finally the hand-kept files in `tools/local-queries/<name>/`, which replace or add single files. `queries/` is only replaced when every entry was gathered. Run it after changing a revision in the registry, and commit the result.
+`sync` rebuilds `queries/` from scratch: the shared query source (nvim-treesitter), each entry's own `queries` directory, each grammar's `tags.scm` (from `<location>/queries/` or `queries/` of its repository) when the other sources have none, the hand-kept files in `tools/local-queries/<name>/`, which replace or add single files, and finally the shared tags source (Helix) for languages that still have no `tags.scm`. A shared `tags.scm` is skipped when the language is in `tags.exclude` or when it inherits from a language without one. `queries/` is only replaced when every entry was gathered. Run it after changing a revision in the registry, and commit the result.
 
 `fetch` and `install` keep every repository they download in `${XDG_CACHE_HOME:-~/.cache}/treesitter/git`, with each registry revision pinned, so later builds of those revisions work offline.
 
@@ -403,6 +403,11 @@ queries:          # shared query source: <path>/<name> holds the queries of entr
   url: https://github.com/nvim-treesitter/nvim-treesitter
   revision: d3b72927d068ca6d30a7e2abf2eea660a14414a9
   path: runtime/queries
+tags:             # shared tags source: <path>/<name>/tags.scm, dashes and dots read as underscores
+  url: https://github.com/helix-editor/helix
+  revision: ffcec2edeb996a0169ca50e5d3e707cf1a1fb4b4
+  path: runtime/queries
+  exclude: [erlang, just, svelte]   # languages whose shared tags.scm the grammar rejects
 grammars:
   tsx:
     url: https://github.com/tree-sitter/tree-sitter-typescript   # git repository

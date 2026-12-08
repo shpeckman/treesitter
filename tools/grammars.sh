@@ -21,8 +21,8 @@ Commands:
                                the entries they require, into the cache without building them
   sync                         Regenerate the queries/ directory next to the registry's directory
                                from the shared queries, the entries' own query directories, the
-                               grammars' tags.scm files and the local-queries/ directory beside
-                               the registry
+                               grammars' tags.scm files, the shared tags for languages still
+                               without one and the local-queries/ directory beside the registry
 
 An argument containing a slash is a DIRECTORY: a grammar checkout with a tree-sitter.json, built
 as it is on disk with the queries in its queries/ directory.
@@ -119,6 +119,9 @@ abi=$(yq -r '.abi // ""' "$registry")
 shared_url=$(yq -r '.queries.url // ""' "$registry")
 shared_revision=$(yq -r '.queries.revision // ""' "$registry")
 shared_path=$(yq -r '.queries.path // ""' "$registry")
+tags_url=$(yq -r '.tags.url // ""' "$registry")
+tags_revision=$(yq -r '.tags.revision // ""' "$registry")
+tags_path=$(yq -r '.tags.path // ""' "$registry")
 
 all=()
 while IFS='|' read -r name u r l g q d; do
@@ -371,6 +374,30 @@ gather() {
   done
 }
 
+# Copies the shared tags.scm of each language whose queries have none yet; its directory name has
+# dashes and dots in place of underscores. A file inheriting from a language without tags.scm is
+# skipped, as is a language listed in the registry's tags.exclude.
+shared_tags() {
+  local file language parent
+  local -a added=() excluded
+  mapfile -t excluded < <(yq -r '.tags.exclude // [] | .[]' "$registry")
+  extract "$tags_url" "$tags_revision" "$work/tags" "$tags_path"
+  for file in "$work/tags/$tags_path"/*/tags.scm; do
+    language=$(basename "$(dirname "$file")")
+    language=${language//[-.]/_}
+    [[ -d $work/queries/$language && ! -f $work/queries/$language/tags.scm ]] || continue
+    [[ " ${excluded[*]} " != *" $language "* ]] || continue
+    cp "$file" "$work/queries/$language/tags.scm"
+    added+=("$language")
+  done
+  for language in "${added[@]}"; do
+    for parent in $(sed -n 's/^; *inherits: *//p' "$work/queries/$language/tags.scm" | tr ',' ' '); do
+      [[ -f $work/queries/$parent/tags.scm ]] || rm "$work/queries/$language/tags.scm"
+      [[ -f $work/queries/$language/tags.scm ]] || break
+    done
+  done
+}
+
 # Runs *action* on each of *names* in parallel jobs, reports each result and the totals with
 # *verb*, and prints the end of each failed job's log. Returns 1 when a job failed.
 run() {
@@ -407,7 +434,10 @@ run() {
 
 case $command in
 fetch)
-  [[ ${#names[@]} -gt 0 || -z $shared_url ]] || cache "$shared_url" "$shared_revision" >/dev/null
+  if ((${#names[@]} == 0)); then
+    [[ -z $shared_url ]] || cache "$shared_url" "$shared_revision" >/dev/null
+    [[ -z $tags_url ]] || cache "$tags_url" "$tags_revision" >/dev/null
+  fi
   run fetch fetched "${selected[@]}"
   ;;
 sync)
@@ -424,6 +454,7 @@ sync)
       find "$directory" -maxdepth 1 -name '*.scm' -exec cp {} "$work/queries/$(basename "$directory")" \;
     done
   fi
+  [[ -z $tags_url ]] || shared_tags
   ((status == 0)) || die "queries/ left unchanged"
   rm -rf "$snapshot_dir.new"
   cp -r "$work/queries" "$snapshot_dir.new"

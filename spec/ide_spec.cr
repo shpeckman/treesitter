@@ -63,6 +63,11 @@ describe TreeSitter::Locals do
     locals.definition(locals.symbol(34).not_nil!).not_nil!.node.start_byte.should eq(11)
   end
 
+  it "lists every definition in text order" do
+    locals = TreeSitter::Locals.new(query, ide_tree(text).root, text)
+    locals.definitions.map(&.node.start_byte).should eq([1, 11, 17, 27, 38])
+  end
+
   it "lists visible definitions innermost first" do
     locals = TreeSitter::Locals.new(query, ide_tree(text).root, text)
     locals.definitions(locals.symbol(22).not_nil!).map(&.name).should eq(%w("x" "z" "y" "w"))

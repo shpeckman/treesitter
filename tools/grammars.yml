@@ -7,6 +7,14 @@ queries:
   url: https://github.com/nvim-treesitter/nvim-treesitter
   revision: d3b72927d068ca6d30a7e2abf2eea660a14414a9
   path: runtime/queries
+tags:
+  url: https://github.com/helix-editor/helix
+  revision: ffcec2edeb996a0169ca50e5d3e707cf1a1fb4b4
+  path: runtime/queries
+  exclude:
+    - erlang
+    - just
+    - svelte
 grammars:
   COBOL:
     url: https://github.com/yutaro-sakamoto/tree-sitter-cobol

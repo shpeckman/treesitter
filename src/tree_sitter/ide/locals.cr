@@ -95,6 +95,11 @@ module TreeSitter
       nodes.uniq!.sort_by!(&.start_byte)
     end
 
+    # Returns every definition in the document, in text order.
+    def definitions : Array(Definition)
+      @by_node.values.sort_by! { |definition| {definition.node.start_byte, -definition.node.end_byte} }
+    end
+
     # Returns the definitions visible at *node*, innermost scope first, one per name.
     def definitions(node : Node) : Array(Definition)
       seen = Set(String).new

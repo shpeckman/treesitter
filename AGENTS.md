@@ -82,7 +82,10 @@ tools/grammars.sh -r other.yml list   # another registry
   installed queries are kept. `sync` regenerates `queries/` from the shared
   `queries` source (nvim-treesitter, `<queries.path>/<name>`), the entry's
   `queries` dir, the grammar repo's `tags.scm` when none of those has one,
-  then `tools/local-queries/<name>/` file by file. Edit queries in
+  then `tools/local-queries/<name>/` file by file, then the shared `tags`
+  source (Helix, `<tags.path>/<name>/tags.scm`, dashes and dots as
+  underscores) where still no `tags.scm` exists, except `tags.exclude` and
+  files inheriting from a language without tags. Edit queries in
   `tools/local-queries/`, not in `queries/`: `sync` overwrites `queries/`.
 - Downloaded repos stay in `${XDG_CACHE_HOME:-~/.cache}/treesitter/git` with
   registry revisions pinned (`refs/pins/<rev>`), so rebuilds work offline.
