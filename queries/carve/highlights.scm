@@ -2,27 +2,27 @@
 
 ((heading
   (marker) @_heading.marker) @markup.heading.1
-  (#match? @_heading.marker "^# +$"))
+  (#match? @_heading.marker "^[#=] +$"))
 
 ((heading
   (marker) @_heading.marker) @markup.heading.2
-  (#match? @_heading.marker "^## +$"))
+  (#match? @_heading.marker "^(##|==) +$"))
 
 ((heading
   (marker) @_heading.marker) @markup.heading.3
-  (#match? @_heading.marker "^### +$"))
+  (#match? @_heading.marker "^(###|===) +$"))
 
 ((heading
   (marker) @_heading.marker) @markup.heading.4
-  (#match? @_heading.marker "^#### +$"))
+  (#match? @_heading.marker "^(####|====) +$"))
 
 ((heading
   (marker) @_heading.marker) @markup.heading.5
-  (#match? @_heading.marker "^##### +$"))
+  (#match? @_heading.marker "^(#####|=====) +$"))
 
 ((heading
   (marker) @_heading.marker) @markup.heading.6
-  (#match? @_heading.marker "^###### +$"))
+  (#match? @_heading.marker "^(######|======) +$"))
 
 (thematic_break) @string.special
 
@@ -84,7 +84,42 @@
 (table_row
   "|" @punctuation.special)
 
-(table_separator) @punctuation.special
+; A `+` continuation row: its marker, its pipes, and the cells read as inline.
+(table_continuation_row
+  "+" @operator)
+
+(table_continuation_row
+  "|" @punctuation.special)
+
+; A one-cell row reads on into its continuation line: the row's own pipe and
+; the `+` behind it sit inside the cell.
+(table_cell
+  "|" @punctuation.special
+  .
+  "+" @operator)
+
+; A native header cell is spelled `|=`, with no separator row, so the grammar
+; leaves it a plain `table_cell`. The cell starts right after the pipe.
+((table_cell) @markup.heading
+  (#match? @markup.heading "^="))
+
+((table_cell
+  .
+  "=" @operator) @_cell
+  (#match? @_cell "^="))
+
+; The cell's own attribute block, alignment included (`|{.x}`, `|={>}`).
+(table_cell_attributes) @attribute
+
+; A cell holding only `^` or `<` is a row span or a column span.
+((table_cell
+  .
+  [
+    "^"
+    "<"
+  ] @operator
+  .) @_cell
+  (#match? @_cell "^[ \\t]*[<^][ \\t]*$"))
 
 (table_caption
   (marker) @punctuation.special)
@@ -114,14 +149,21 @@
   (list_marker_upper_roman_paren)
 ] @markup.list
 
-; The `+` continuation operator attaches the next block to its container.
-(list_continuation_marker) @operator
+; A `+` that attaches the next block to a list item or quote (C2-B-059).
+(list_continuation_marker) @punctuation.special
 
 (list_marker_task
   (unchecked)) @markup.list.unchecked
 
 (list_marker_task
   (checked)) @markup.list.checked
+
+; The box of an ordered item (C2-B-046)
+(list_item
+  checkmark: (unchecked) @markup.list.unchecked)
+
+(list_item
+  checkmark: (checked) @markup.list.checked)
 
 ; Colorize `x` in `[x]`
 ((checked) @constant.builtin
@@ -168,6 +210,9 @@
 (symbol) @string.special.symbol
 
 (extension_inline) @function.macro
+(leaf_extension) @function.macro
+(leaf_extension_marker_begin) @punctuation.special
+(extension_name) @function.macro
 
 ; Reserved processor syntax (PART 9 section 19). The PARTS are captured, not the
 ; whole run: the directive's own context already keeps `#section` away from the
@@ -181,6 +226,27 @@
 (include_option_separator) @punctuation.delimiter
 (include_option_value) @constant
 
+; Snippets (C2-B-236, C2-I-128, C2-B-237): the name is a variable, the markers
+; are punctuation. The definition's attribute parts take the attribute rules.
+(snippet_name) @variable
+
+(snippet_use
+  [
+    "{{"
+    "$"
+    "}}"
+  ] @punctuation.special)
+
+(snippet_definition
+  [
+    "{$"
+    "}"
+    "{"
+  ] @punctuation.special)
+
+(snippet_definition
+  ":" @punctuation.delimiter)
+
 (mention) @constant
 
 (tag) @tag
@@ -189,7 +255,6 @@
 
 (delete) @markup.strikethrough
 
-(substitution) @markup.strikethrough
 (editorial_comment) @comment
 
 [
@@ -246,6 +311,7 @@
 
 [
   (comment_line)
+  (region_marker)
   (fenced_comment_block)
   (braced_comment)
   (trailing_comment)
@@ -363,19 +429,6 @@
   (#eq? @_option "@code")
   (#any-of? @_language "csv" "tsv"))
 
-((_
-  (block_attribute
-    args: (args
-      (boolean_attribute) @attribute.builtin))
-  .
-  [(block_attribute) (block_quote_marker)]*
-  .
-  [
-    (list)
-    (definition_list)
-  ])
-  (#eq? @attribute.builtin "loose"))
-
 (language_attribute) @attribute
 
 (link_text
@@ -480,15 +533,6 @@
 (abbreviation_definition
   (abbreviation_expansion) @string)
 
-; Citations (§22 / Tier-2 extension)
-(citation_group) @string.special
-
-(citation_definition
-  (citation_label) @markup.link.label)
-
-(citation_definition
-  (citation_entry) @string)
-
 ; Callout list (§10 / Tier-2 extension)
 (callout_list) @markup.list
 
@@ -518,6 +562,8 @@
 [
   (paragraph)
   (table_cell)
+  (snippet_definition
+    value: (content))
   (comment_line)
   (trailing_comment)
   (fenced_comment_block)
@@ -541,6 +587,7 @@
   (identifier)
   (key_value)
   (frontmatter)
+  (snippet_name)
 ] @nospell
 
 (table
@@ -553,3 +600,45 @@
   (link_label) @nospell)
 
 (invalid_metadata) @error
+
+; Markers inside constructs an earlier pattern paints as a whole. They sit
+; last so they win over those patterns.
+(div_title) @string
+
+(div_title
+  "\"" @punctuation.delimiter)
+
+(code_block_label) @label
+
+(code_block_label
+  [
+    "["
+    "]"
+  ] @punctuation.bracket)
+
+; The opener stays under the note's own capture: it starts where the note
+; starts, and the whole-note capture is what shows a note that closed early.
+(inline_note
+  "]" @punctuation.bracket)
+
+(extension_inline
+  content: (content) @string)
+
+(leaf_extension
+  label: (content) @string)
+
+; The parts of a cell marker run, `|={> .x} `.
+(table_cell_attributes
+  "=" @operator)
+
+(table_cell_attributes
+  [
+    "{"
+    "}"
+  ] @punctuation.bracket)
+
+(table_cell_attributes
+  (table_cell_alignment) @operator)
+
+(table_cell_attributes
+  (args) @property)

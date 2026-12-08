@@ -72,7 +72,9 @@ tools/grammars.sh -r other.yml list   # another registry
 ```
 
 - Needs Linux, bash 4.3+, git, cc, c++, nm, flock, sha1sum and mikefarah/yq v4 (the
-  Python `yq` is rejected); `generate: true` entries also need `npx`.
+  Python `yq` is rejected); `generate: true` entries also need `npx` and `npm`
+  (`tree-sitter-*` packages a `grammar.js` requires are installed first,
+  without install scripts). Grammars compile without ccache.
 - Entry keys: `url`, `revision` (commit or tag), `location` (dir holding
   `src/`), `generate`, `queries` (dir in the grammar repo), `requires`.
   An entry without `url` installs queries only.

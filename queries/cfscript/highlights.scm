@@ -13,8 +13,6 @@
 
 (shorthand_property_identifier) @property
 
-(shorthand_property_identifier_pattern) @property
-
 (private_property_identifier) @property
 
 ; Component and property declarations
@@ -27,7 +25,7 @@
   ":" @punctuation.delimiter)
 
 (property_declaration
-  name: (identifier) @property)
+  name: [(identifier) (path)] @property)
 
 (spread_element
   "..." @operator)
@@ -86,7 +84,6 @@
 ([
     (identifier)
     (shorthand_property_identifier)
-    (shorthand_property_identifier_pattern)
  ] @constant
  (#match? @constant "^[A-Z_][A-Z\\d_]+$"))
 
@@ -153,9 +150,6 @@
   ["[" ":" "]"] @punctuation.bracket)
 
 (pair
-  ":" @punctuation.delimiter)
-
-(pair_pattern
   ":" @punctuation.delimiter)
 
 (switch_case

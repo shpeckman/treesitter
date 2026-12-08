@@ -392,7 +392,7 @@ A grammar is `modified` when its installed queries were edited after installatio
 
 `fetch` and `install` keep every repository they download in `${XDG_CACHE_HOME:-~/.cache}/treesitter/git`, with each registry revision pinned, so later builds of those revisions work offline.
 
-Requires Linux, bash 4.3+, git, `cc`/`c++`, `nm`, `flock`, `sha1sum` and [mikefarah/yq](https://github.com/mikefarah/yq) v4; entries with `generate: true` also need `npx` (Node.js). Installed revisions are recorded in `${XDG_STATE_HOME:-~/.local/state}/treesitter/<name>`. Git credentials apply, so private repositories work.
+Requires Linux, bash 4.3+, git, `cc`/`c++`, `nm`, `flock`, `sha1sum` and [mikefarah/yq](https://github.com/mikefarah/yq) v4; entries with `generate: true` also need `npx` and `npm` (Node.js); `tree-sitter-*` packages that a `grammar.js` requires are installed at their `package.json` versions, without install scripts, before generating. Grammars are compiled with ccache disabled, since it would preprocess very large `parser.c` files into temporary files many times their size. Installed revisions are recorded in `${XDG_STATE_HOME:-~/.local/state}/treesitter/<name>`. Git credentials apply, so private repositories work.
 
 The registry format:
 

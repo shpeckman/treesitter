@@ -275,11 +275,14 @@ install_queries() {
 compile() {
   local name=$1 directory=$2 objects=$work/obj/$1 linker=cc file
   local -a built=()
+  # ccache would preprocess parser.c (over 100 MB for some grammars) into a temporary file many
+  # times its size, so it is bypassed.
+  local -x CCACHE_DISABLE=1
   [[ -f $directory/src/parser.c ]] || die "$name: no src/parser.c"
   mkdir -p "$objects"
   for file in parser.c scanner.c; do
     [[ -f $directory/src/$file ]] || continue
-    cc -c -O2 -fPIC -std=gnu11 -I"$directory/src" "$directory/src/$file" -o "$objects/$file.o"
+    cc -c -O2 -fPIC -std=gnu11 -Wno-error=implicit-function-declaration -I"$directory/src" "$directory/src/$file" -o "$objects/$file.o"
     built+=("$objects/$file.o")
   done
   if [[ -f $directory/src/scanner.cc ]]; then
@@ -293,6 +296,21 @@ compile() {
 
   install -m 755 "$objects/grammar.so" "$lib_dir/.libtree-sitter-$name.so.$$"
   mv -f "$lib_dir/.libtree-sitter-$name.so.$$" "$lib_dir/libtree-sitter-$name.so"
+}
+
+# Installs, in the current directory, the tree-sitter-* packages that grammar.js requires (such as
+# a grammar it extends), at the versions in package.json, without running their install scripts.
+install_requires() {
+  local package version
+  local -a packages=()
+  [[ -f grammar.js ]] || return 0
+  for package in $(grep -oE "require\(['\"]tree-sitter-[A-Za-z0-9_-]+" grammar.js | sed -E "s/.*['\"]//" | sort -u); do
+    version=
+    [[ -f package.json ]] && version=$(yq -p json -r ".dependencies[\"$package\"] // .devDependencies[\"$package\"] // \"\"" package.json)
+    packages+=("$package${version:+@$version}")
+  done
+  ((${#packages[@]} == 0)) ||
+    npm install --no-save --no-package-lock --ignore-scripts --no-audit --no-fund "${packages[@]}" >&2
 }
 
 build() {
@@ -314,7 +332,7 @@ build() {
       [[ -n $cli && -n $abi ]] || die "$name: registry needs cli and abi to generate parsers"
       local grammar=()
       [[ -f $directory/src/grammar.json ]] && grammar=(src/grammar.json)
-      (cd "$directory" && npx --yes "tree-sitter-cli@$cli" generate --abi "$abi" "${grammar[@]}")
+      (cd "$directory" && install_requires && npx --yes "tree-sitter-cli@$cli" generate --abi "$abi" "${grammar[@]}")
     fi
     compile "$name" "$directory"
   fi
