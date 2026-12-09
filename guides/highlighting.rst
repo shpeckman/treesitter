@@ -30,7 +30,7 @@ whole text:
 
 A node takes the highlight of the pattern with the highest ``priority`` that
 captures it (``(#set! priority 110)``; ``Highlighter::DEFAULT_PRIORITY``, 100,
-without one), the first such pattern on a tie; captures starting with ``_``
+without one), the last such pattern on a tie, as in Neovim; captures starting with ``_``
 are ignored. The ``conceal`` and ``url`` properties of that pattern come with
 its ``Start`` event: ``start.conceal`` is the text to show instead (``""``
 hides it), ``start.url`` the link, from ``(#set! url "…")`` or, with ``(#set!

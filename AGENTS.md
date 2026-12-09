@@ -165,7 +165,7 @@ tools/grammars.sh -r other.yml list   # another registry
   `Query#predicate`; `Highlighter` filters `local`: a `@local.definition` or
   a reference that resolves to one.
 - `Highlighter`: per node, the pattern with the highest `(#set! priority N)`
-  wins (default 100, first on a tie). `Highlighter::Start#conceal` and `#url`
+  wins (default 100, last on a tie, as in Neovim). `Highlighter::Start#conceal` and `#url`
   carry that pattern's `conceal`/`url` (`(#set! @a url @b)` → text of `@b`).
 - `Queries.directories` defaults to `${XDG_DATA_HOME:-~/.local/share}/tree-sitter/queries`;
   the first directory holding `<language>/<kind>.scm` wins, later ones with

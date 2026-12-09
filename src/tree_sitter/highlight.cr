@@ -90,7 +90,7 @@ module TreeSitter
   # ```
   #
   # A node takes the highlight of the pattern with the highest `priority` property that captures it (`(#set!
-  # priority 110)`, 100 by default), of the first such pattern on a tie. A reference to a local variable takes the
+  # priority 110)`, 100 by default), of the last such pattern on a tie. A reference to a local variable takes the
   # highlight of its definition; `(#is? local)` and `(#is-not? local)` limit a pattern to nodes that are or are not
   # local: definitions and references that resolve to one.
   #
@@ -219,7 +219,7 @@ module TreeSitter
         properties = query.properties(capture.pattern, capture.name)
         priority = properties["priority"]?.try(&.to_i?) || DEFAULT_PRIORITY
         previous = chosen[key]?
-        next if previous && previous.priority >= priority
+        next if previous && previous.priority > priority
         highlight = locals[key]? || config.highlight_index(capture.id)
         unless highlight
           chosen[key] = Choice.new(priority, nil) unless previous

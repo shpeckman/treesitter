@@ -22,9 +22,9 @@ def render(config : TreeSitter::HighlightConfiguration, source : String,
 end
 
 HIGHLIGHTS = <<-SCM
+  (string) @string
   (pair key: (string) @property)
   (number) @number
-  (string) @string
   ["{" "}"] @punctuation.bracket
   SCM
 
@@ -80,9 +80,9 @@ describe TreeSitter::Highlighter do
       (array (string) @local.reference)
       SCM
     highlights = <<-SCM
-      ((string) @variable (#is? local))
-      (pair key: (string) @property)
       (string) @string
+      (pair key: (string) @property)
+      ((string) @variable (#is? local))
       SCM
     config = TreeSitter::HighlightConfiguration.new(JSON_GRAMMAR, highlights, locals: locals)
     config.configure(["variable", "property", "string"])
@@ -98,9 +98,9 @@ describe TreeSitter::Highlighter do
       (array (string) @local.reference)
       SCM
     highlights = <<-SCM
-      (pair key: (string) @property)
-      ((string) @builtin (#is-not? local))
       (string) @string
+      ((string) @builtin (#is-not? local))
+      (pair key: (string) @property)
       SCM
     config = TreeSitter::HighlightConfiguration.new(JSON_GRAMMAR, highlights, locals: locals)
     config.configure(["property", "builtin", "string"])
@@ -285,6 +285,18 @@ describe "TreeSitter::Highlighter properties" do
     text = %(["a", 1])
     render(config, text, TreeSitter::Highlighter.new.highlight(config, text))
       .should eq(%([<property>"a"</property>, <number>1</number>]))
+  end
+
+  it "highlights a node with its last pattern on a tie, as in Neovim" do
+    config = TreeSitter::HighlightConfiguration.new(JSON_GRAMMAR, <<-SCM)
+      (string) @string
+      (pair key: (string) @property)
+      (pair key: (string) @spell)
+      SCM
+    config.configure(["string", "property"])
+    text = %({"k": "v"})
+    render(config, text, TreeSitter::Highlighter.new.highlight(config, text))
+      .should eq(%({<property>"k"</property>: <string>"v"</string>}))
   end
 
   it "passes conceal and url on start events" do
