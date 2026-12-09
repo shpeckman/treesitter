@@ -9,7 +9,8 @@ module TreeSitter
   # indents.indent(3) # => 4, or nil to keep the line's indentation
   # ```
   #
-  # Widths are display columns: a tab advances to the next multiple of *tabstop*, any other character counts one.
+  # Widths are display columns: a tab advances to the next multiple of *tabstop*, any other character counts one
+  # (see `#display_column`).
   # The nodes belong to the tree *root* came from: build a new `Indents` after each parse.
   class Indents
     # Which captures and rules an indents query follows.
@@ -90,29 +91,42 @@ module TreeSitter
     getter width : Int32
     getter tabstop : Int32
 
-    @lines = [] of String
     @captures = {} of String => Hash(Node, Int32)
     @helix = {} of Node => Array(HelixCapture)
     @extends = {} of Node => Array(Bool)
 
-    # Collects the captures of *query* under *root* over *text* (the whole document). *width* is the display width
-    # of one indentation level; *rows* limits the run to the nodes overlapping those rows, which must cover the row
-    # asked for, the previous non-blank one and the nodes they are in.
-    def initialize(@query : Query, @root : Node, text : String, *, @convention : Convention = :nvim,
-                   width : Int32 = 4, @tabstop : Int32 = 8, rows : Range(Int32, Int32)? = nil)
+    # Collects the captures of *query* under *root* over *source*, whose rows are *lines* (each may keep its
+    # `"\n"`). *width* is the display width of one indentation level; *rows* limits the run to the nodes
+    # overlapping those rows, which must cover the row asked for, the previous non-blank one and the nodes they
+    # are in.
+    #
+    # *lines* is read, not copied: keep it unchanged while the `Indents` is in use.
+    def initialize(@query : Query, @root : Node, source : Source, @lines : Indexable(String), *,
+                   @convention : Convention = :nvim, width : Int32 = 4, @tabstop : Int32 = 8,
+                   rows : Range(Int32, Int32)? = nil)
       @width = Math.max(width, 1)
-      @lines = text.split('\n')
       range = rows.try { |limit| Point.new(limit.begin, 0)..Point.new(limit.end + 1, 0) }
       if @convention.helix?
-        collect_helix(text, range)
+        collect_helix(source, range)
       else
-        @query.each_match(@root, text, range) do |match|
+        @query.each_match(@root, source, range) do |match|
           match.captures.each do |capture|
             name = LEGACY.fetch(capture.name, capture.name)
             (@captures[name] ||= {} of Node => Int32)[capture.node] = match.pattern
           end
         end
       end
+    end
+
+    # Collects the captures of *query* under *root* over *text*, the whole document.
+    #
+    # ```
+    # TreeSitter::Indents.new(query, tree.root, text, width: 2)
+    # ```
+    def self.new(query : Query, root : Node, text : String, *, convention : Convention = :nvim, width : Int32 = 4,
+                 tabstop : Int32 = 8, rows : Range(Int32, Int32)? = nil)
+      new(query, root, StringSource.new(text), text.split('\n'), convention: convention, width: width,
+        tabstop: tabstop, rows: rows)
     end
 
     # Returns the indentation of row *row* as a display width, or `nil` when the query keeps its indentation (or
@@ -168,15 +182,16 @@ module TreeSitter
     private def blank?(row : Int32) : Bool
       text = line(row)
       first = first_non_blank(row)
-      first >= text.bytesize || text.byte_at(first) === '\r'
+      first >= text.bytesize || text.byte_at(first) === '\r' || text.byte_at(first) === '\n'
     end
 
     private def indentation(row : Int32) : Int32
       Indents.indentation(line(row), @tabstop)
     end
 
-    # :nodoc:
-    # Returns the display column of byte *column* of row *row*: a subclass overrides it to measure wide characters.
+    # Returns the display column of byte *column* of row *row*, where Helix's `@align` anchors line up. Tabs
+    # advance to the next multiple of `#tabstop` and every other character counts one; override it to measure
+    # wide characters.
     def display_column(row : Int32, column : Int32) : Int32
       result = 0
       line(row).byte_slice(0, column).each_char do |char|
@@ -312,8 +327,8 @@ module TreeSitter
 
     # Helix's `treesitter_indent_for_pos`.
 
-    private def collect_helix(text : String, range : QueryRange?) : Nil
-      @query.each_match(@root, text, range) do |match|
+    private def collect_helix(source : Source, range : QueryRange?) : Nil
+      @query.each_match(@root, source, range) do |match|
         anchor = nil
         added = [] of {Node, Kind, Bool}
         match.captures.each do |capture|

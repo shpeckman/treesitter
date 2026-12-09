@@ -190,7 +190,7 @@ tools/grammars.sh -r other.yml list   # another registry
 - `Highlighter#highlight` returns all events at once; `Text` events carry
   byte ranges of the source. `HighlightConfiguration#configure` must run
   before highlighting, else nothing is highlighted.
-- `treesitter/ide`: `Locals` and `Indents` hold nodes of one tree; rebuild them after each parse. `Indents#indent` is a display width (tabs to *tabstop*), `nil` to keep the line. `Indents` needs the convention of its query (nvim-treesitter or Helix); `FileType` extensions have no dot.
+- `treesitter/ide`: `Locals` and `Indents` hold nodes of one tree; rebuild them after each parse. `Indents#indent` is a display width (tabs to *tabstop*), `nil` to keep the line. `Indents` needs the convention of its query (nvim-treesitter or Helix); `FileType` extensions have no dot. `Indents.new(query, root, source, lines)` reads lines without copying them (each may keep `"\n"`): keep them unchanged while the `Indents` is used. Override `Indents#display_column(row, byte)` to measure wide characters for Helix `@align` anchors. `Locals#references` joins definitions of one name in one scope (a redefinition finds all occurrences).
 - `Assertion.parse` treats nodes whose type contains `comment` as comments.
   `Tree#copy` is cheap and independent.
 
@@ -216,9 +216,6 @@ tools/grammars.sh -r other.yml list   # another registry
   (`Slice(UInt8)`), `external_symbol_map` and `external_scanner` (tuple of
   the five scanner function pointers).
 - `HighlightConfiguration#highlight_index(capture)` and `#locals_pattern?`.
-- `Indents#display_column(row, byte)` measures the display column of an
-  `@indent.align`/`@anchor` delimiter; a subclass overrides it for wide
-  characters.
 
 ## Errors
 

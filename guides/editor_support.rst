@@ -19,7 +19,8 @@ top of parsing and queries:
   ``#symbol(byte | point)`` is the innermost definition or reference there,
   ``#definition(node)`` the ``Definition`` (node, name, kind) it names in the
   innermost enclosing scope that defines it, ``#references(node)`` every
-  occurrence resolving to that definition, ``#definitions(node)`` the names
+  occurrence resolving to that definition (definitions of one name in one
+  scope count as one), ``#definitions(node)`` the names
   visible there, innermost first, and ``#definitions`` every definition in
   text order. Captures ``@local.scope``, ``@local.definition[.kind]``,
   ``@local.reference`` (or the legacy ``@scope``, ``@definition.*``,
@@ -32,7 +33,11 @@ top of parsing and queries:
   and ``@branch`` included), ``Convention::Helix`` Helix's
   ``@indent``/``@outdent``/``@align``/``@extend`` rules. *rows* limits the
   query run; ``Indents.window(root, rows)`` widens rows to whole top-level
-  nodes for it.
+  nodes for it. ``Indents.new(query, root, source, lines, ...)`` reads an
+  editor's own ``Source`` and lines (each may keep its ``"\n"``) instead of
+  splitting a string; it does not copy *lines*. ``#display_column(row,
+  byte)`` places Helix ``@align`` anchors; override it to measure wide
+  characters.
 
 .. code-block:: crystal
 

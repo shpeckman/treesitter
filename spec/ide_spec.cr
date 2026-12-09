@@ -80,6 +80,15 @@ describe TreeSitter::Locals do
     locals.references(name).map(&.start_byte).should eq([43])
   end
 
+  it "joins the definitions of a name in one scope" do
+    redefined = %({"x": "x", "x": "x", "y": {"z": "x"}})
+    locals = TreeSitter::Locals.new(query, ide_tree(redefined).root, redefined)
+    expected = [1, 6, 11, 16, 32]
+    {1, 11, 16, 32}.each { |byte| locals.references(locals.symbol(byte).not_nil!).map(&.start_byte).should eq(expected) }
+    locals.definition(locals.symbol(11).not_nil!).not_nil!.node.start_byte.should eq(11)
+    locals.definition(locals.symbol(32).not_nil!).not_nil!.node.start_byte.should eq(1)
+  end
+
   it "stops at scopes that do not inherit" do
     sealed = TreeSitter::Query.new(JSON_GRAMMAR, <<-SCM)
       ((object) @local.scope (#set! local.scope-inherits false))
@@ -121,6 +130,20 @@ describe TreeSitter::Indents do
     query = TreeSitter::Query.new(JSON_GRAMMAR, "(array) @indent.auto")
     indents = TreeSitter::Indents.new(query, ide_tree(text).root, text)
     indents.indent(2).should be_nil
+  end
+
+  it "reads lines that keep their newline over a source" do
+    tree = ide_tree(text)
+    lines = text.lines(chomp: false)
+    source = TreeSitter::StringSource.new(text)
+    nvim = TreeSitter::Query.new(JSON_GRAMMAR, "[(object) (array)] @indent.begin [\"}\" \"]\"] @indent.branch")
+    helix = TreeSitter::Query.new(JSON_GRAMMAR, "[(object) (array)] @indent [\"}\" \"]\"] @outdent")
+    {nvim => TreeSitter::Indents::Convention::Nvim, helix => TreeSitter::Indents::Convention::Helix}.each do |query, convention|
+      from_lines = TreeSitter::Indents.new(query, tree.root, source, lines, convention: convention, width: 2)
+      from_text = TreeSitter::Indents.new(query, tree.root, text, convention: convention, width: 2)
+      (0..6).map { |row| from_lines.indent(row) }.should eq((0..6).map { |row| from_text.indent(row) })
+      (0..6).map { |row| from_lines.indent(row) }.should eq([0, 2, 4, 4, 2, 2, 0])
+    end
   end
 
   it "follows Helix indent captures" do

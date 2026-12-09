@@ -24,6 +24,7 @@ module TreeSitter
     @scopes = {} of Node => Bool
     @definitions = {} of {Node?, String} => Array(Definition)
     @by_node = {} of Node => Definition
+    @keys = {} of Node => {Node?, String}
     @references = {} of String => Array(Node)
     @names = {} of Node => String
 
@@ -58,6 +59,7 @@ module TreeSitter
         end
         definition = Definition.new(node, word, kind)
         @by_node[node] = definition
+        @keys[node] = {scope, word}
         (@definitions[{scope, word}] ||= [] of Definition) << definition
       end
     end
@@ -79,15 +81,17 @@ module TreeSitter
     end
 
     # Returns every occurrence of the name *node* holds that resolves to the same definition, *node* included, in
-    # text order: its definitions and references. An undefined name gives its references that resolve to nothing.
+    # text order: its definitions and references. Definitions of the name in the same scope count as one, so a
+    # redefinition gives the occurrences of every other. An undefined name gives its references that resolve to
+    # nothing.
     def references(node : Node) : Array(Node)
       name = @names[node]? || return [node]
-      target = definition(node)
+      target = canonical(node, name)
       nodes = [] of Node
       if target
         @definitions.each do |(_, word), definitions|
-          next unless word == name
-          definitions.each { |found| nodes << found.node if found == target || resolve(found.node, name) == target }
+          next unless word == name && definitions.first == target
+          definitions.each { |found| nodes << found.node }
         end
       end
       @references[name]?.try &.each { |found| nodes << found if resolve(found, name) == target }
@@ -121,6 +125,12 @@ module TreeSitter
                        (node.start_byte == best.start_byte && node.end_byte < best.end_byte)
       end
       best
+    end
+
+    # The first definition of the scope and name *node* defines, or the one it resolves to.
+    private def canonical(node : Node, name : String) : Definition?
+      @keys[node]?.try { |key| return @definitions[key].first }
+      resolve(node, name)
     end
 
     private def resolve(node : Node, name : String) : Definition?
