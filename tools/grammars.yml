@@ -344,8 +344,8 @@ grammars:
     url: https://github.com/tree-sitter-grammars/tree-sitter-firrtl
     revision: 8503d3a0fe0f9e427863cb0055699ff2d29ae5f5
   fish:
-    url: https://github.com/ram02z/tree-sitter-fish
-    revision: b7f1d682941e0c62dfcd6bf9ef481638351bab16
+    url: https://github.com/shpeckman/tree-sitter-fish
+    revision: 5c3b446c44492aad4801b2c8dbc5c2f548ca989b
   fluentbit:
     url: https://github.com/sh-cho/tree-sitter-fluentbit
     revision: b81574f8d61c34a69d4d4a894e1f70314f381876
