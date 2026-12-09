@@ -20,10 +20,13 @@ module TreeSitter
   # ```
   #
   # Patterns capture the tagged node as `@definition.<kind>` or `@reference.<kind>`, its name as `@name` and its
-  # documentation as `@doc`. Without `@name`, as in Helix's tags queries, the tagged node is the name. `(#select-adjacent! @doc @name)` keeps only the `@doc` nodes on the lines right before
-  # the name, `(#strip! @doc "regex")` removes the matches of *regex* from the documentation, and matches that
-  # capture `@ignore` are dropped. With locals, a reference to a name defined in an enclosing `@local.scope` is not
-  # tagged.
+  # documentation as `@doc`. Without `@name`, as in Helix's tags queries, the tagged node is the name.
+  # `(#select-adjacent! @doc @name)` keeps only the `@doc` nodes on the lines right before the name, and
+  # `(#strip! @doc "regex")` removes the matches of *regex* from the documentation.
+  #
+  # As in `tree-sitter tags`, a name gets one tag, from the first pattern that tags it, and a match that captures
+  # `@ignore` but no tagged node claims its `@name` (else the `@ignore` node) for no tag. With locals, a reference
+  # to a name defined in an enclosing `@local.scope` is not tagged.
   class TagsConfiguration
     # The grammar tagged.
     getter language : Language
@@ -51,16 +54,22 @@ module TreeSitter
     # The tags of *tree*, parsed from *source*.
     def tags(tree : Tree, source : String) : Array(Tag)
       scopes = [] of {Range(Int32, Int32), Bool, Array(String)}
-      found = [] of Tag
+      claims = [] of {Range(Int32, Int32), Int32, Tag?}
       @query.each_match(tree.root, source) do |match|
         if match.pattern < @tags_pattern
           local(match, source, scopes)
         else
-          tag(match, source).try { |tag| found << tag }
+          claim(match, source).try { |claimed| claims << claimed }
         end
       end
-      found.reject! { |tag| !tag.definition? && local?(scopes, tag) }
-      found.sort_by! { |tag| {tag.range.begin, tag.name_range.begin} }
+      claims.reject! { |(_, _, tag)| tag && !tag.definition? && local?(scopes, tag) }
+      first = {} of {Int32, Int32} => {Int32, Tag?}
+      claims.each do |(range, pattern, tag)|
+        key = {range.begin, range.end}
+        kept = first[key]?
+        first[key] = {pattern, tag} unless kept && kept[0] <= pattern
+      end
+      first.values.compact_map(&.[1]).sort_by! { |tag| {tag.range.begin, tag.name_range.begin} }
     end
 
     private def local(match : Match, source : String, scopes : Array({Range(Int32, Int32), Bool, Array(String)})) : Nil
@@ -90,10 +99,18 @@ module TreeSitter
       false
     end
 
-    private def tag(match : Match, source : String) : Tag?
-      return nil if match["ignore"]
+    # The name range a tags *match* claims, its pattern and its tag, `nil` for a match that only ignores the name.
+    private def claim(match : Match, source : String) : {Range(Int32, Int32), Int32, Tag?}?
       tagged = match.captures.find { |capture| capture.name.starts_with?("definition.") || capture.name.starts_with?("reference.") }
-      return nil unless tagged
+      unless tagged
+        return nil unless ignore = match["ignore"]
+        return {(match["name"] || ignore).range, match.pattern, nil}
+      end
+      tag = tag(match, tagged, source)
+      {tag.name_range, match.pattern, tag}
+    end
+
+    private def tag(match : Match, tagged : Capture, source : String) : Tag
       node = tagged.node
       name = match["name"] || node
       definition = tagged.name.starts_with?("definition.")

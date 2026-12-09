@@ -201,6 +201,24 @@ describe TreeSitter::TagsConfiguration do
     first.start_point.should eq(TreeSitter::Point.new(3, 0))
   end
 
+  it "tags each name once, from its first pattern, and leaves names claimed by @ignore untagged" do
+    tags = <<-SCM
+      (pair key: (string (string_content) @ignore) (#eq? @ignore "hidden"))
+      (pair key: (string (string_content) @name) value: (object)) @definition.module
+      (pair key: (string (string_content) @name) value: (_) @ignore) @definition.key
+      (array (string (string_content) @name) @reference.key)
+      (string (string_content) @name) @reference.string
+      SCM
+    config = TreeSitter::TagsConfiguration.new(JSON_GRAMMAR, tags)
+    found = config.tags(%({"hidden": 1, "mod": {"inner": 2}, "list": ["item"]}))
+    found.map { |tag| {tag.kind, tag.definition?, tag.name} }.should eq([
+      {"module", true, "mod"},
+      {"key", true, "inner"},
+      {"key", true, "list"},
+      {"key", false, "item"},
+    ])
+  end
+
   it "takes the tagged node as the name without @name" do
     config = TreeSitter::TagsConfiguration.new(JSON_GRAMMAR, "(pair key: (string (string_content) @definition.key))")
     tag = config.tags(%({"ab": 1})).first

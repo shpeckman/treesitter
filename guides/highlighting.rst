@@ -73,9 +73,12 @@ the tagged node is the name. ``(#select-adjacent! @doc @name)`` keeps the
 ``@doc`` nodes on the lines right above the name, ``(#strip! @doc "^#\\s*")``
 removes the regex's matches from the documentation (``^`` and ``$`` match at
 each line, ``.`` does not cross lines; a regex that does not compile raises
-``Error`` from ``TagsConfiguration.new``), and a match capturing ``@ignore``
-is dropped. With locals, references to names defined in an enclosing
-``@local.scope`` are not tagged.
+``Error`` from ``TagsConfiguration.new``).
+
+As in ``tree-sitter tags``, a name gets one tag, from the first pattern that
+tags it, and a match that captures ``@ignore`` but no tagged node claims its
+``@name`` (else the ``@ignore`` node) for no tag. With locals, references to
+names defined in an enclosing ``@local.scope`` are not tagged.
 
 Language configuration
 ----------------------
