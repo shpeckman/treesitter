@@ -1,18 +1,9 @@
-(function_declarator
-  declarator: [(identifier) (field_identifier)] @definition.function)
+(struct_specifier name: (type_identifier) @name.definition.class body:(_)) @definition.class
 
-(preproc_function_def name: (identifier) @definition.function)
+(declaration type: (union_specifier name: (type_identifier) @name.definition.class)) @definition.class
 
-(preproc_def name: (identifier) @definition.constant)
+(function_declarator declarator: (identifier) @name.definition.function) @definition.function
 
-(type_definition
-  declarator: (type_identifier) @definition.type)
+(type_definition declarator: (type_identifier) @name.definition.type) @definition.type
 
-(struct_specifier
-  name: (type_identifier) @definition.struct)
-
-(enum_specifier
-  name: (type_identifier) @definition.enum)
-
-(union_specifier
-  name: (type_identifier) @definition.struct)
+(enum_specifier name: (type_identifier) @name.definition.type) @definition.type

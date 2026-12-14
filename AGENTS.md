@@ -183,7 +183,11 @@ tools/grammars.sh -r other.yml list   # another registry
 - `#strip!` regexes (tags) are multiline without dotall; an invalid one raises
   `TreeSitter::Error` from `TagsConfiguration.new`. A tags pattern without
   `@name` (Helix style) uses the tagged node as the name, so `Tag#range`
-  equals `#name_range`.
+  equals `#name_range`. Aider-style `@name.definition.<kind>` and
+  `@name.reference.<kind>` captures are the name and give the kind; the tagged
+  node is the pattern's `@definition.<kind>`/`@reference.<kind>`, else the name.
+  `#strip!` on the name capture changes `Tag#name` only (`#name_range` still
+  covers the stripped text); a name stripped to nothing gets no tag.
 - `Language#symbol_name`, `#symbol_type` return `nil` and `#subtypes` `[]`,
   `#next_state` 0 for out-of-range ids. `Language::ERROR_SYMBOL` (65535) is
   `"ERROR"`; `symbol("ERROR")` returns it, other unknown names `nil`.

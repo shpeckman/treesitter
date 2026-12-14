@@ -1,43 +1,27 @@
-; Classes
+; Definitions
+
 (class_declaration
-  (type_identifier) @name) @definition.class
+  (type_identifier) @name.definition.class) @definition.class
 
-; Objects
-(object_declaration
-  (type_identifier) @name) @definition.class
-
-; Functions (top-level and member)
 (function_declaration
-  (simple_identifier) @name) @definition.function
+  (simple_identifier) @name.definition.function) @definition.function
 
-; Properties
-(property_declaration
-  (variable_declaration
-    (simple_identifier) @name)) @definition.constant
+(object_declaration
+  (type_identifier) @name.definition.object) @definition.object
 
-; Enum entries
-(enum_entry
-  (simple_identifier) @name) @definition.constant
+; References
 
-; Type aliases
-(type_alias
-  (type_identifier) @name) @definition.type
-
-; Companion objects (only named ones)
-(companion_object
-  (type_identifier) @name) @definition.class
-
-; Function calls
 (call_expression
-  (simple_identifier) @name) @reference.call
+  [
+    (simple_identifier) @name.reference.call
+    (navigation_expression
+      (navigation_suffix
+        (simple_identifier) @name.reference.call))
+  ]) @reference.call
 
-; Method calls via navigation
-(call_expression
-  (navigation_expression
-    (navigation_suffix
-      (simple_identifier) @name))) @reference.call
-
-; Constructor invocations (class references)
-(constructor_invocation
-  (user_type
-    (type_identifier) @name)) @reference.class
+(delegation_specifier
+  [
+    (user_type) @name.reference.type
+    (constructor_invocation
+      (user_type) @name.reference.type)
+  ]) @reference.type

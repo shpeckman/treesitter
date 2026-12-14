@@ -52,4 +52,4 @@ pair.field("value").not_nil!.start_point   # => TreeSitter::Point.new(0, 6)
 
 ## License
 
-MIT. The vendored Tree-sitter runtime keeps its MIT license in `ext/tree-sitter/LICENSE` (its Unicode headers: `ext/tree-sitter/src/unicode/LICENSE`). The bundled JSON grammar keeps its own MIT license in `spec/fixtures/json/LICENSE`.
+MIT. The vendored Tree-sitter runtime keeps its MIT license in `ext/tree-sitter/LICENSE` (its Unicode headers: `ext/tree-sitter/src/unicode/LICENSE`). The bundled JSON grammar keeps its own MIT license in `spec/fixtures/json/LICENSE`. The tags queries taken from aider keep their Apache License 2.0; see `tools/local-queries/LICENSE.md`.

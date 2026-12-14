@@ -69,11 +69,16 @@ Tags
    end
 
 A pattern without ``@name``, as in Helix's tags queries, tags the name itself:
-the tagged node is the name. ``(#select-adjacent! @doc @name)`` keeps the
-``@doc`` nodes on the lines right above the name, ``(#strip! @doc "^#\\s*")``
-removes the regex's matches from the documentation (``^`` and ``$`` match at
-each line, ``.`` does not cross lines; a regex that does not compile raises
-``Error`` from ``TagsConfiguration.new``).
+the tagged node is the name. Aider's queries capture the name as
+``@name.definition.<kind>`` or ``@name.reference.<kind>``, which also gives the
+kind; the tagged node is then the pattern's ``@definition.<kind>`` or
+``@reference.<kind>``, else the name. ``(#select-adjacent! @doc @name)`` keeps
+the ``@doc`` nodes on the lines right above the name, ``(#strip! @doc "^#\\s*")``
+removes the regex's matches from the documentation and
+``(#strip! @name "^\\.")`` (or the aider name capture) from the name, which
+gets no tag when stripped to nothing (``^`` and ``$`` match at each line, ``.``
+does not cross lines; a regex that does not compile raises ``Error`` from
+``TagsConfiguration.new``).
 
 As in ``tree-sitter tags``, a name gets one tag, from the first pattern that
 tags it, and a match that captures ``@ignore`` but no tagged node claims its

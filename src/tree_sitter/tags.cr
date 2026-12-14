@@ -20,9 +20,12 @@ module TreeSitter
   # ```
   #
   # Patterns capture the tagged node as `@definition.<kind>` or `@reference.<kind>`, its name as `@name` and its
-  # documentation as `@doc`. Without `@name`, as in Helix's tags queries, the tagged node is the name.
+  # documentation as `@doc`. Without `@name`, as in Helix's tags queries, the tagged node is the name. Aider's
+  # queries capture the name as `@name.definition.<kind>` or `@name.reference.<kind>` instead, which gives the kind;
+  # the tagged node is then the pattern's `@definition.<kind>` or `@reference.<kind>`, else the name.
   # `(#select-adjacent! @doc @name)` keeps only the `@doc` nodes on the lines right before the name, and
-  # `(#strip! @doc "regex")` removes the matches of *regex* from the documentation.
+  # `(#strip! @doc "regex")` removes the matches of *regex* from the documentation, and `(#strip! @name "regex")`
+  # (or the aider name capture) from the name; a name stripped to nothing gets no tag.
   #
   # As in `tree-sitter tags`, a name gets one tag, from the first pattern that tags it, and a match that captures
   # `@ignore` but no tagged node claims its `@name` (else the `@ignore` node) for no tag. With locals, a reference
@@ -33,15 +36,20 @@ module TreeSitter
     # The locals and tags patterns, locals first.
     getter query : Query
 
+    # The tag kind of a capture, whether it tags a definition and whether it is also the name (aider style).
+    private record Role, kind : String, definition : Bool, name : Bool
+
+    # The `Role` of each capture id, `nil` for captures that tag nothing.
+    @roles : Array(Role?)
+
     # Compiles the queries; raises `QueryError` where the grammar rejects one, with the offset in that query's
     # text, and `Error` for a `#strip!` regex that does not compile.
     def initialize(@language : Language, tags : String, locals : String = "")
       @query, @tags_pattern = Query.join(@language, locals, tags)
-      @strips = Array(Array(Regex)).new(@query.pattern_count) do |pattern|
-        @query.directives(pattern).compact_map do |directive|
-          next unless directive.name == "strip!" && directive.captures.first? == "doc"
-          directive.values.first?.try { |regex| strip_regex(regex) }
-        end
+      @roles = @query.capture_names.map { |capture| role(capture) }
+      @strips = Array(Array(Regex)).new(@query.pattern_count) { |pattern| strips(pattern, &.==("doc")) }
+      @name_strips = Array(Array(Regex)).new(@query.pattern_count) do |pattern|
+        strips(pattern) { |capture| capture == "name" || role(capture).try(&.name) }
       end
     end
 
@@ -101,22 +109,46 @@ module TreeSitter
 
     # The name range a tags *match* claims, its pattern and its tag, `nil` for a match that only ignores the name.
     private def claim(match : Match, source : String) : {Range(Int32, Int32), Int32, Tag?}?
-      tagged = match.captures.find { |capture| capture.name.starts_with?("definition.") || capture.name.starts_with?("reference.") }
-      unless tagged
+      named = tagged = nil
+      match.captures.each do |capture|
+        next unless role = @roles[capture.id]
+        if role.name
+          named ||= {capture.node, role}
+        else
+          tagged ||= {capture.node, role}
+        end
+      end
+      unless kind = named || tagged
         return nil unless ignore = match["ignore"]
         return {(match["name"] || ignore).range, match.pattern, nil}
       end
-      tag = tag(match, tagged, source)
+      role = kind[1]
+      node = (tagged || kind)[0]
+      name = named.try(&.[0]) || match["name"] || node
+      text = @name_strips[match.pattern].reduce(text(source, name.range)) { |stripped, regex| stripped.gsub(regex, "") }
+      return nil if text.empty?
+      tag = Tag.new(role.kind, role.definition, text, node.range, name.range, node.start_point,
+        node.end_point, docs(match, name, source))
       {tag.name_range, match.pattern, tag}
     end
 
-    private def tag(match : Match, tagged : Capture, source : String) : Tag
-      node = tagged.node
-      name = match["name"] || node
-      definition = tagged.name.starts_with?("definition.")
-      kind = tagged.name.lchop(definition ? "definition." : "reference.")
-      Tag.new(kind, definition, text(source, name.range), node.range, name.range, node.start_point, node.end_point,
-        docs(match, name, source))
+    # The `#strip!` regexes of *pattern* whose capture the block accepts.
+    private def strips(pattern : Int32, & : String -> _) : Array(Regex)
+      @query.directives(pattern).compact_map do |directive|
+        next unless (capture = directive.captures.first?) && yield capture
+        next unless directive.name == "strip!"
+        directive.values.first?.try { |regex| strip_regex(regex) }
+      end
+    end
+
+    private def role(capture : String) : Role?
+      name = capture.starts_with?("name.")
+      tagged = name ? capture.lchop("name.") : capture
+      if tagged.starts_with?("definition.")
+        Role.new(tagged.lchop("definition."), true, name)
+      elsif tagged.starts_with?("reference.")
+        Role.new(tagged.lchop("reference."), false, name)
+      end
     end
 
     private def docs(match : Match, name : Node, source : String) : String?

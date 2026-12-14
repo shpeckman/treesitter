@@ -225,6 +225,16 @@ describe TreeSitter::TagsConfiguration do
     {tag.name, tag.range, tag.name_range}.should eq({"ab", 2...4, 2...4})
   end
 
+  it "strips #strip! regexes from names and drops names stripped to nothing" do
+    tags = <<-SCM
+      ((array (string (string_content) @name.reference.item)) (#strip! @name.reference.item "^x"))
+      ((pair key: (string (string_content) @name) (#strip! @name "^_")) @definition.key)
+      SCM
+    config = TreeSitter::TagsConfiguration.new(JSON_GRAMMAR, tags)
+    found = config.tags(%({"_a": ["xb", "x"]}))
+    found.map { |tag| {tag.name, tag.name_range} }.should eq([{"a", 2...4}, {"b", 9...11}])
+  end
+
   it "drops references to locals" do
     locals = <<-SCM
       (object) @local.scope
