@@ -18,6 +18,19 @@ describe TreeSitter::FileType do
     TreeSitter::FileType.detect("lib/init.scm").should eq("scheme")
   end
 
+  it "detects git files by name and trailing path" do
+    TreeSitter::FileType.detect("repo/.git/COMMIT_EDITMSG").should eq("gitcommit")
+    TreeSitter::FileType.detect(".git/rebase-merge/git-rebase-todo").should eq("git_rebase")
+    TreeSitter::FileType.detect("/home/u/.gitconfig").should eq("git_config")
+    TreeSitter::FileType.detect("repo/.git/config").should eq("git_config")
+    TreeSitter::FileType.detect("/home/u/.config/git/config").should eq("git_config")
+    TreeSitter::FileType.detect("repo/.git/info/exclude").should eq("gitignore")
+    TreeSitter::FileType.detect("/home/u/.config/git/ignore").should eq("gitignore")
+    TreeSitter::FileType.detect("repo/.gitattributes").should eq("gitattributes")
+    TreeSitter::FileType.detect("app/config").should be_nil
+    TreeSitter::FileType.for_language_id("ignore").should eq("gitignore")
+  end
+
   it "maps LSP language ids" do
     TreeSitter::FileType.for_language_id("shellscript").should eq("bash")
     TreeSitter::FileType.for_language_id("typescriptreact").should eq("tsx")
@@ -27,13 +40,16 @@ describe TreeSitter::FileType do
 
   it "registers new file types" do
     TreeSitter::FileType.register("spec_lang", extensions: %w(.speclang), names: %w(Specfile),
-      interpreters: %w(specsh), language_ids: %w(spec-language))
+      paths: %w(.spec/settings), interpreters: %w(specsh), language_ids: %w(spec-language))
     TreeSitter::FileType.detect("a.speclang").should eq("spec_lang")
     TreeSitter::FileType.detect("x/Specfile").should eq("spec_lang")
     TreeSitter::FileType.detect("x", "#!/bin/specsh").should eq("spec_lang")
     TreeSitter::FileType.for_language_id("spec-language").should eq("spec_lang")
     TreeSitter::FileType.extensions("spec_lang").should contain("speclang")
     TreeSitter::FileType.names("spec_lang").should eq(["Specfile"])
+    TreeSitter::FileType.detect("x/.spec/settings").should eq("spec_lang")
+    TreeSitter::FileType.detect("x/settings").should be_nil
+    TreeSitter::FileType.paths("spec_lang").should eq([".spec/settings"])
   end
 end
 

@@ -39,6 +39,7 @@ module TreeSitter
       "erlang"          => %w(erl hrl),
       "fish"            => %w(fish),
       "fortran"         => %w(f f90 f95 f03 f08),
+      "git_config"      => %w(gitconfig),
       "gleam"           => %w(gleam),
       "glsl"            => %w(glsl vert frag geom comp),
       "go"              => %w(go),
@@ -95,15 +96,28 @@ module TreeSitter
 
     # Grammar → whole file names.
     private NAMES = {
-      "bash"       => %w(.bashrc .bash_profile .profile .zshrc PKGBUILD),
-      "cmake"      => %w(CMakeLists.txt),
-      "dockerfile" => %w(Dockerfile Containerfile),
-      "gomod"      => %w(go.mod),
-      "make"       => %w(Makefile makefile GNUmakefile),
-      "meson"      => %w(meson.build meson_options.txt),
-      "ruby"       => %w(Gemfile Rakefile Guardfile),
-      "toml"       => %w(Cargo.lock),
-      "yaml"       => %w(shard.yml shard.lock),
+      "bash"          => %w(.bashrc .bash_profile .profile .zshrc PKGBUILD),
+      "cmake"         => %w(CMakeLists.txt),
+      "dockerfile"    => %w(Dockerfile Containerfile),
+      "gitattributes" => %w(.gitattributes),
+      "gitcommit"     => %w(COMMIT_EDITMSG MERGE_MSG SQUASH_MSG TAG_EDITMSG EDIT_DESCRIPTION),
+      "git_config"    => %w(.gitconfig .gitmodules),
+      "gitignore"     => %w(.gitignore),
+      "git_rebase"    => %w(git-rebase-todo),
+      "gomod"         => %w(go.mod),
+      "make"          => %w(Makefile makefile GNUmakefile),
+      "meson"         => %w(meson.build meson_options.txt),
+      "ruby"          => %w(Gemfile Rakefile Guardfile),
+      "toml"          => %w(Cargo.lock),
+      "yaml"          => %w(shard.yml shard.lock),
+    }
+
+    # Grammar → trailing path parts (`/`-separated) of files whose names alone are too generic, such as git's
+    # `.git/config` and `~/.config/git/ignore`.
+    private PATHS = {
+      "gitattributes" => %w(.git/info/attributes git/attributes),
+      "git_config"    => %w(.git/config git/config),
+      "gitignore"     => %w(.git/info/exclude git/ignore),
     }
 
     # Grammar → directory name and the extensions of the files below it that take the grammar before `EXTENSIONS`:
@@ -144,28 +158,36 @@ module TreeSitter
       "plaintext"       => "",
       "tex"             => "latex",
       "emacs-lisp"      => "elisp",
+      "ignore"          => "gitignore",
       "git-commit"      => "gitcommit",
       "git-rebase"      => "git_rebase",
     }
 
     @@extensions = {} of String => String
     @@names = {} of String => String
+    @@paths = {} of String => Array({Array(String), String})
     @@interpreters = {} of String => String
     @@directories = {} of {String, String} => String
     @@language_ids = {} of String => String
 
     EXTENSIONS.each { |grammar, keys| keys.each { |key| @@extensions[key] = grammar } }
     NAMES.each { |grammar, keys| keys.each { |key| @@names[key] = grammar } }
+    PATHS.each { |grammar, keys| keys.each { |key| add_path(key, grammar) } }
     INTERPRETERS.each { |grammar, keys| keys.each { |key| @@interpreters[key] = grammar } }
     DIRECTORIES.each { |grammar, (directory, keys)| keys.each { |key| @@directories[{directory, key}] = grammar } }
     LANGUAGE_IDS.each { |id, grammar| @@language_ids[id] = grammar }
 
-    # Returns the grammar for *path*, by its file name, then its extension (a `.scm` file below a `queries` directory is
-    # `"query"`), then the `#!` line of *content*; `nil` when none matches.
+    # Returns the grammar for *path*, by its file name, then its last directories and file name (`.git/config` is
+    # `"git_config"`), then its extension (a `.scm` file below a `queries` directory is `"query"`), then the `#!` line
+    # of *content*; `nil` when none matches.
     def self.detect(path : String, content : String? = nil) : String?
       name = File.basename(path)
       if grammar = @@names[name]?
         return grammar
+      end
+      @@paths[name]?.try do |tails|
+        parts = Path.new(path).parts
+        tails.each { |(tail, grammar)| return grammar if parts.size >= tail.size && parts[-tail.size..] == tail }
       end
       extension = File.extname(name)
       unless extension.empty? || extension == name
@@ -198,13 +220,16 @@ module TreeSitter
       grammar unless grammar.empty?
     end
 
-    # Makes *extensions*, file *names*, `#!` *interpreters* and LSP *language_ids* detect *grammar*, replacing their
-    # previous grammars. An empty *grammar* makes the language ids map to none.
+    # Makes *extensions*, file *names*, trailing *paths* (`".git/config"`), `#!` *interpreters* and LSP
+    # *language_ids* detect *grammar*, replacing their previous grammars. An empty *grammar* makes the language ids
+    # map to none.
     def self.register(grammar : String, *, extensions : Enumerable(String) = [] of String,
-                      names : Enumerable(String) = [] of String, interpreters : Enumerable(String) = [] of String,
+                      names : Enumerable(String) = [] of String, paths : Enumerable(String) = [] of String,
+                      interpreters : Enumerable(String) = [] of String,
                       language_ids : Enumerable(String) = [] of String) : Nil
       extensions.each { |key| @@extensions[key.lchop('.')] = grammar }
       names.each { |key| @@names[key] = grammar }
+      paths.each { |key| add_path(key, grammar) }
       interpreters.each { |key| @@interpreters[key] = grammar }
       language_ids.each { |key| @@language_ids[key] = grammar }
     end
@@ -217,6 +242,19 @@ module TreeSitter
     # Returns the file names that detect *grammar*.
     def self.names(grammar : String) : Array(String)
       @@names.compact_map { |key, value| key if value == grammar }
+    end
+
+    # Returns the trailing paths (`".git/config"`) that detect *grammar*.
+    def self.paths(grammar : String) : Array(String)
+      @@paths.values.flat_map { |tails| tails.compact_map { |(tail, value)| tail.join('/') if value == grammar } }
+    end
+
+    # Indexes the trailing path *key* by its file name, replacing its previous grammar.
+    private def self.add_path(key : String, grammar : String) : Nil
+      tail = key.strip('/').split('/')
+      tails = @@paths[tail.last] ||= [] of {Array(String), String}
+      tails.reject! { |(other, _)| other == tail }
+      tails << {tail, grammar}
     end
   end
 end

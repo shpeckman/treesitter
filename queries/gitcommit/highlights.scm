@@ -5,7 +5,7 @@
 (title) @markup.heading
 
 ; (text) @none
-(branch) @markup.link
+(branch) @string.special
 
 (change) @keyword
 
