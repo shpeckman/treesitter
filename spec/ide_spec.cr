@@ -14,6 +14,8 @@ describe TreeSitter::FileType do
     TreeSitter::FileType.detect("build/Makefile").should eq("make")
     TreeSitter::FileType.detect("bin/run", "#!/usr/bin/env -S python3 -u\n").should eq("python")
     TreeSitter::FileType.detect("notes.unknown").should be_nil
+    TreeSitter::FileType.detect("queries/crystal/tags.scm").should eq("query")
+    TreeSitter::FileType.detect("lib/init.scm").should eq("scheme")
   end
 
   it "maps LSP language ids" do

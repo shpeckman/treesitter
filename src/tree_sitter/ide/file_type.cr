@@ -106,6 +106,12 @@ module TreeSitter
       "yaml"       => %w(shard.yml shard.lock),
     }
 
+    # Grammar → directory name and the extensions of the files below it that take the grammar before `EXTENSIONS`:
+    # Tree-sitter queries are `.scm` files below a `queries` directory, as in Neovim and Helix.
+    private DIRECTORIES = {
+      "query" => {"queries", %w(scm)},
+    }
+
     # Grammar → interpreters named on a `#!` line.
     private INTERPRETERS = {
       "awk"        => %w(awk gawk mawk),
@@ -145,15 +151,17 @@ module TreeSitter
     @@extensions = {} of String => String
     @@names = {} of String => String
     @@interpreters = {} of String => String
+    @@directories = {} of {String, String} => String
     @@language_ids = {} of String => String
 
     EXTENSIONS.each { |grammar, keys| keys.each { |key| @@extensions[key] = grammar } }
     NAMES.each { |grammar, keys| keys.each { |key| @@names[key] = grammar } }
     INTERPRETERS.each { |grammar, keys| keys.each { |key| @@interpreters[key] = grammar } }
+    DIRECTORIES.each { |grammar, (directory, keys)| keys.each { |key| @@directories[{directory, key}] = grammar } }
     LANGUAGE_IDS.each { |id, grammar| @@language_ids[id] = grammar }
 
-    # Returns the grammar for *path*, by its file name, then its extension, then the `#!` line of *content*; `nil` when
-    # none matches.
+    # Returns the grammar for *path*, by its file name, then its extension (a `.scm` file below a `queries` directory is
+    # `"query"`), then the `#!` line of *content*; `nil` when none matches.
     def self.detect(path : String, content : String? = nil) : String?
       name = File.basename(path)
       if grammar = @@names[name]?
@@ -162,6 +170,9 @@ module TreeSitter
       extension = File.extname(name)
       unless extension.empty? || extension == name
         extension = extension[1..]
+        Path.new(path).parent.each_part do |part|
+          @@directories[{part, extension}]?.try { |grammar| return grammar }
+        end
         if grammar = @@extensions[extension]? || @@extensions[extension.downcase]?
           return grammar
         end

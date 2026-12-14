@@ -6,7 +6,8 @@ top of parsing and queries:
 
 - ``TreeSitter::FileType.detect(path, content = nil)`` returns the grammar
   name for a file by its name (``Makefile``), extension (``rs``, then
-  lowercased) or ``#!`` line, and ``.for_language_id(id)`` the one for an LSP
+  lowercased; a ``.scm`` file below a ``queries`` directory is ``query``, not
+  ``scheme``) or ``#!`` line, and ``.for_language_id(id)`` the one for an LSP
   language id (``shellscript`` → ``bash``, ``typescriptreact`` → ``tsx``;
   ``plaintext`` → ``nil``). ``.register(grammar, extensions:, names:,
   interpreters:, language_ids:)`` adds or overrides entries;
