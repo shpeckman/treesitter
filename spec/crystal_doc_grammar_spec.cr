@@ -1,7 +1,7 @@
 # spec/crystal_doc_grammar_spec.cr
 
 require "./spec_helper"
-require "../grammars/crystal-doc/crystal-doc"
+require "../languages/crystal_doc/crystal_doc"
 
 CRYSTAL_DOC = File.join(TreeSitter::Fixture::SOURCES, "crystal-doc")
 

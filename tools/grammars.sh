@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
 # tools/grammars.sh
 #
-# Installs the tree-sitter grammars listed in tools/grammars.yml (including those kept in
-# tools/local-grammars/), or found in local grammar directories: builds each one into ~/.local/lib/libtree-sitter-<name>.so and copies its queries
-# from the shard's queries/ directory into ${XDG_DATA_HOME:-~/.local/share}/tree-sitter/queries/.
-# Also caches grammar sources and regenerates queries/ from the upstream query sources.
+# Installs the tree-sitter grammars listed in tools/grammars.yml (including those kept in the
+# shard's languages/ directory), or found in local grammar directories: builds each one into
+# ~/.local/lib/libtree-sitter-<name>.so and copies its queries from the shard's
+# languages/<name>/queries/ into ${XDG_DATA_HOME:-~/.local/share}/tree-sitter/queries/<name>/.
+# Also caches grammar sources and regenerates languages/*/queries/ from the query sources.
 set -euo pipefail
 
 usage() {
@@ -19,14 +20,15 @@ Commands:
                                registry entries
   fetch [NAME...]              Download the sources of every entry, or of the named entries with
                                the entries they require, into the cache without building them
-  sync                         Regenerate the queries/ directory next to the registry's directory
-                               from the shared queries, the entries' own query directories, the
-                               grammars' tags.scm files, the shared tags for languages still
-                               without one and the local-queries/ directory beside the registry
+  sync                         Regenerate every languages/<name>/queries/ directory next to the
+                               registry's directory from the shared queries, the entries' own
+                               query directories, the grammars' tags.scm files, the hand-kept
+                               languages/<name>/custom/ files (file by file) and the shared tags
+                               for languages still without one
 
-An entry with local: true is a grammar kept in the local-grammars/<name>/ directory beside the
-registry: built from its src/ (regenerated first with generate: true), its queries taken from its
-queries/ directory only, and rebuilt when its grammar.js or src/ changes.
+An entry with local: true is a grammar kept in languages/<name>/ next to the registry's directory:
+built from its src/ (regenerated first with generate: true), its queries taken from its custom/
+directory only, and rebuilt when its grammar.js or src/ changes.
 
 An argument containing a slash is a DIRECTORY: a grammar checkout with a tree-sitter.json, built
 as it is on disk with the queries in its queries/ directory.
@@ -56,9 +58,7 @@ parallel=$(awk -v cpus="$(nproc)" '/^MemAvailable:/ {
 force=false
 command=
 
-snapshot_dir=
-local_dir=
-local_grammars=
+languages_dir=
 lib_dir=$HOME/.local/lib
 query_dir=${XDG_DATA_HOME:-$HOME/.local/share}/tree-sitter/queries
 cache_dir=${XDG_CACHE_HOME:-$HOME/.cache}/treesitter
@@ -113,9 +113,7 @@ done
 yq --version 2>&1 | grep -q mikefarah || die "yq must be mikefarah/yq v4 (https://github.com/mikefarah/yq)"
 [[ -f $registry ]] || die "registry $registry not found"
 registry_dir=$(cd "$(dirname "$registry")" && pwd)
-snapshot_dir=$(dirname "$registry_dir")/queries
-local_dir=$registry_dir/local-queries
-local_grammars=$registry_dir/local-grammars
+languages_dir=$(dirname "$registry_dir")/languages
 
 # Registry -------------------------------------------------------------------------------------
 
@@ -142,7 +140,7 @@ while IFS='|' read -r name u r l g q d o; do
   [[ -z $u || -n $r ]] || die "$name has a url but no revision"
   if [[ $o == true ]]; then
     [[ -z $u ]] || die "$name is local and has a url"
-    [[ -d $local_grammars/$name ]] || die "$name is local but $local_grammars/$name does not exist"
+    [[ -d $languages_dir/$name ]] || die "$name is local but $languages_dir/$name does not exist"
   fi
 done < <(yq -r '.grammars | to_entries[] | [
   .key, .value.url // "", .value.revision // "", .value.location // "",
@@ -210,7 +208,7 @@ digest() {
 grammar_revision() {
   local name=$1
   if [[ ${in_shard[$name]} == true ]]; then
-    (cd "$local_grammars/$name" && find grammar.js src -type f -print0 2>/dev/null | sort -z | xargs -0 sha1sum) |
+    (cd "$languages_dir/$name" && find grammar.js src -type f -print0 2>/dev/null | sort -z | xargs -0 sha1sum) |
       sha1sum | cut -c1-12
   else
     printf '%s\n' "${revision[$name]:--}"
@@ -219,7 +217,7 @@ grammar_revision() {
 
 # State: one file per grammar holding "<grammar revision> <digest of the installed queries>".
 wanted_state() {
-  printf '%s %s\n' "$(grammar_revision "$1")" "$(digest "$snapshot_dir/$1")"
+  printf '%s %s\n' "$(grammar_revision "$1")" "$(digest "$languages_dir/$1/queries")"
 }
 
 installed_state() {
@@ -358,7 +356,7 @@ build() {
   if [[ ${in_shard[$name]} == true ]]; then
     # Copied, so generating leaves the shard unchanged.
     mkdir -p "$source"
-    cp -r "$local_grammars/$name/." "$source"
+    cp -r "$languages_dir/$name/." "$source"
     directory=$source
   elif [[ -n ${url[$name]} ]]; then
     extract "${url[$name]}" "${revision[$name]}" "$source"
@@ -377,7 +375,7 @@ build() {
     compile "$name" "$directory"
   fi
 
-  [[ ! -d $snapshot_dir/$name ]] || install_queries "$name" "$snapshot_dir/$name"
+  [[ ! -d $languages_dir/$name/queries ]] || install_queries "$name" "$languages_dir/$name/queries"
   wanted_state "$name" >"$state_dir/$name"
 }
 
@@ -389,14 +387,11 @@ fetch() {
 
 # Writes the upstream queries of entry *name* into $work/queries/<name>: the entry's own query
 # directory when it names one, and the grammar's tags.scm when the shared queries have none. A local
-# grammar's queries replace the shared ones, which target other node types.
+# grammar drops the shared ones, which target other node types; its custom/ files come later.
 gather() {
   local name=$1 out=$work/queries/$1 git_dir path pin
   if [[ ${in_shard[$name]} == true ]]; then
     rm -rf "$out"
-    mkdir -p "$out"
-    [[ ! -d $local_grammars/$name/queries ]] ||
-      find "$local_grammars/$name/queries" -maxdepth 1 -name '*.scm' -exec cp {} "$out" \;
     return 0
   fi
   [[ -n ${url[$name]} ]] || return 0
@@ -494,19 +489,23 @@ sync)
   fi
   status=0
   run gather synced "${selected[@]}" || status=1
-  if [[ -d $local_dir ]]; then
-    for directory in "$local_dir"/*/; do
-      mkdir -p "$work/queries/$(basename "$directory")"
-      find "$directory" -maxdepth 1 -name '*.scm' -exec cp {} "$work/queries/$(basename "$directory")" \;
-    done
-  fi
+  for directory in "$languages_dir"/*/custom/; do
+    [[ -d $directory ]] || continue
+    name=$(basename "$(dirname "$directory")")
+    mkdir -p "$work/queries/$name"
+    find "$directory" -maxdepth 1 -name '*.scm' -exec cp {} "$work/queries/$name" \;
+  done
   [[ -z $tags_url ]] || shared_tags
-  ((status == 0)) || die "queries/ left unchanged"
-  rm -rf "$snapshot_dir.new"
-  cp -r "$work/queries" "$snapshot_dir.new"
-  rm -rf "$snapshot_dir"
-  mv "$snapshot_dir.new" "$snapshot_dir"
-  printf 'wrote %s\n' "$snapshot_dir"
+  ((status == 0)) || die "languages/*/queries/ left unchanged"
+  rm -rf "$languages_dir"/*/queries
+  for directory in "$work/queries"/*/; do
+    name=$(basename "$directory")
+    mkdir -p "$languages_dir/$name"
+    cp -r "$directory" "$languages_dir/$name/queries"
+  done
+  # A language left with nothing has no queries upstream nor a grammar or files of its own.
+  find "$languages_dir" -mindepth 1 -maxdepth 1 -type d -empty -delete
+  printf 'wrote %s/*/queries\n' "$languages_dir"
   ;;
 install)
   pending=()

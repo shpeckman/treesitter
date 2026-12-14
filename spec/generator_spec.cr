@@ -5,7 +5,7 @@ require "file_utils"
 require "../src/tree_sitter/generator"
 require "./grammars/json"
 require "./grammars/scanned"
-require "../grammars/tree/tree"
+require "../languages/tree/tree"
 
 JSON_INPUTS = [
   %({"a": [1, 2.5e3, -0, true, false, null, "x\\n\\u00e9"], "b": {}}),
@@ -48,7 +48,7 @@ describe TreeSitter::Generator do
     },
   }
 
-  outputs = {"json" => "spec/grammars/json.cr", "tree" => "grammars/tree/tree.cr", "scanned" => "spec/grammars/scanned.cr"}
+  outputs = {"json" => "spec/grammars/json.cr", "tree" => "languages/tree/tree.cr", "scanned" => "spec/grammars/scanned.cr"}
   scanners = {"scanned" => "spec/fixtures/scanned/scanner.c"}
 
   grammars.each do |name, (converted, native, inputs)|

@@ -43,8 +43,8 @@ words, and blocks from ``<<`` to the next ``>>``. The directory-tree grammar
 with its highlight queries, corpus tests and a full example. After that
 grammar changes, copy its ``src/parser.c``, ``queries``, ``test`` and
 ``examples`` into ``spec/fixtures/tree/`` and regenerate
-``grammars/tree/tree.cr``:
+``languages/tree/tree.cr``:
 
 .. code-block:: sh
 
-   crystal run src/generate.cr -- --require ../../src/treesitter spec/fixtures/tree/parser.c grammars/tree/tree.cr
+   crystal run src/generate.cr -- --require ../../src/treesitter spec/fixtures/tree/parser.c languages/tree/tree.cr

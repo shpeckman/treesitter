@@ -7,9 +7,9 @@ Crystal grammars
 Grammars in Crystal
 -------------------
 
-``grammars/`` holds grammars converted to Crystal, so no shared library is
-needed, each next to the ``grammar.js`` it was generated from and its
-``queries/``:
+``languages/<name>/<name>.cr`` holds a grammar converted to Crystal, so no
+shared library is needed, next to the ``grammar.js`` it was generated from and
+its queries in ``custom/``:
 
 .. list-table::
    :header-rows: 1
@@ -18,17 +18,17 @@ needed, each next to the ``grammar.js`` it was generated from and its
    * - Require
      - Language
      - Grammar repository
-   * - ``treesitter/grammars/crystal-doc``
+   * - ``treesitter/languages/crystal_doc``
      - ``TreeSitter::Grammars::CrystalDoc`` (``crystal_doc``, Crystal
        documentation comments)
      - shpeckman/tree-sitter-crystal-doc
-   * - ``treesitter/grammars/tree``
+   * - ``treesitter/languages/tree``
      - ``TreeSitter::Grammars::Tree`` (``tree``, directory-tree listings)
      - shpeckman/tree-sitter-tree
 
 .. code-block:: crystal
 
-   require "treesitter/grammars/crystal-doc"
+   require "treesitter/languages/crystal_doc"
 
    parser = TreeSitter::Parser.new(TreeSitter::Grammars::CrystalDoc.language)
    tree = parser.parse("Returns the *name*.\n")
@@ -40,14 +40,15 @@ node: the specs check crystal-doc against the expected trees of its corpus and
 tree against its C parser.
 
 The C sources stay in the grammar repositories. After a grammar changes there,
-copy its ``grammar.js`` and ``queries/`` into ``grammars/<name>/`` and
+copy its ``grammar.js`` into ``languages/<name>/`` and its ``queries/`` files
+into ``languages/<name>/custom/``, run ``tools/grammars.sh sync`` and
 regenerate the Crystal version; for crystal-doc, also copy its ``test/corpus``
 into ``spec/fixtures/crystal-doc/test/``:
 
 .. code-block:: sh
 
    crystal run src/generate.cr -- --require ../../src/treesitter \
-     path/to/tree-sitter-crystal-doc/src/parser.c grammars/crystal-doc/crystal-doc.cr
+     path/to/tree-sitter-crystal-doc/src/parser.c languages/crystal_doc/crystal_doc.cr
 
 Convert another grammar from its generated ``parser.c`` (ABI 14 or 15) with:
 

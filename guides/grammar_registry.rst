@@ -3,9 +3,11 @@ Grammar registry
 
 ``tools/grammars.yml`` lists every grammar with the source it is built from
 and where its queries come from. The queries of all entries are kept in the
-shard, in ``queries/<name>/``. ``tools/grammars.sh`` builds the grammars into
+shard, in ``languages/<name>/queries/``, next to the hand-kept ``custom/``
+files and any grammar the shard keeps for that language.
+``tools/grammars.sh`` builds the grammars into
 ``~/.local/lib/libtree-sitter-<name>.so``, where ``Language.load(name)`` finds
-them, and copies their queries from ``queries/`` into
+them, and copies their queries from ``languages/<name>/queries/`` into
 ``${XDG_DATA_HOME:-~/.local/share}/tree-sitter/queries/<name>/``:
 
 .. code-block:: sh
@@ -38,16 +40,17 @@ end of their build log and exits nonzero.
 A grammar is ``modified`` when its installed queries were edited after
 installation; ``install`` keeps them until ``--force`` is given.
 
-``sync`` rebuilds ``queries/`` from scratch: the shared query source
+``sync`` rebuilds every ``languages/<name>/queries/`` from scratch: the shared query source
 (nvim-treesitter), each entry's own ``queries`` directory, each grammar's
 ``tags.scm`` (from ``<location>/queries/`` or ``queries/`` of its repository)
 when the other sources have none, the hand-kept files in
-``tools/local-queries/<name>/``, which replace or add single files, and
+``languages/<name>/custom/`` at the shard's root, which replace or add single
+files, and
 finally the shared tags source (Helix) for languages that still have no
 ``tags.scm``. A shared ``tags.scm`` is skipped when the language is in
 ``tags.exclude``, when it inherits from a language without one or when the
-entry is a local grammar. ``queries/``
-is only replaced when every entry was gathered. Run it after changing a
+entry is a local grammar. The ``queries/`` directories are only replaced when
+every entry was gathered; a language directory left empty is removed. Run it after changing a
 revision in the registry, and commit the result.
 
 ``fetch`` and ``install`` keep every repository they download in
@@ -95,25 +98,24 @@ The registry format:
        revision: ac6b42ffb23d5d52b582c02508dd3524ac0ba3df
        generate: true                  # src/parser.c is not committed; generate it first
      gitignore:
-       local: true                     # kept in tools/local-grammars/gitignore/
+       local: true                     # kept in languages/gitignore/
      ecma: {}                          # queries only: other entries inherit from them
 
 The entry name is the grammar's name: the library defines
 ``tree_sitter_<name>``. Each library is built from ``src/parser.c`` and
 ``src/scanner.c`` or ``src/scanner.cc``. ``install`` copies
-``queries/<name>/`` when it exists and otherwise keeps whatever queries are
+``languages/<name>/queries/`` when it exists and otherwise keeps whatever queries are
 installed.
 
 An entry with ``local: true`` has no ``url``: its grammar is kept in the
-shard, in ``tools/local-grammars/<name>/`` beside the registry, with
-``grammar.js``, the generated ``src/`` (committed, so installing needs only a
-C compiler), ``queries/`` and ``test/corpus/``. ``install`` builds a copy of
+shard, in ``languages/<name>/`` at the shard's root, with ``grammar.js``,
+the generated ``src/`` (committed, so installing needs only a C compiler), its
+queries in ``custom/`` and ``test/corpus/``. ``install`` builds a copy of
 that directory (regenerated from ``grammar.js`` first with
 ``generate: true``); its revision in the state file and in ``list`` (shown as
 ``local:<digest>``) is a digest of ``grammar.js`` and ``src/``, so editing
 them makes the grammar outdated. ``sync`` takes a local grammar's queries
-only from its ``queries/`` directory (then ``tools/local-queries/<name>/``),
-not from the shared sources, whose queries target other node types. After
+only from its ``custom/`` directory, not from the shared sources, whose queries target other node types. After
 editing ``grammar.js``, regenerate and test it in its directory with
 ``npx tree-sitter-cli@<cli> generate --abi <abi>`` and ``... test``, then run
 ``sync`` and ``install``.
