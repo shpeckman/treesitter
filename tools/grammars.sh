@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # tools/grammars.sh
 #
-# Installs the tree-sitter grammars listed in tools/grammars.yml, or found in local grammar
-# directories: builds each one into ~/.local/lib/libtree-sitter-<name>.so and copies its queries
+# Installs the tree-sitter grammars listed in tools/grammars.yml (including those kept in
+# tools/local-grammars/), or found in local grammar directories: builds each one into ~/.local/lib/libtree-sitter-<name>.so and copies its queries
 # from the shard's queries/ directory into ${XDG_DATA_HOME:-~/.local/share}/tree-sitter/queries/.
 # Also caches grammar sources and regenerates queries/ from the upstream query sources.
 set -euo pipefail
@@ -23,6 +23,10 @@ Commands:
                                from the shared queries, the entries' own query directories, the
                                grammars' tags.scm files, the shared tags for languages still
                                without one and the local-queries/ directory beside the registry
+
+An entry with local: true is a grammar kept in the local-grammars/<name>/ directory beside the
+registry: built from its src/ (regenerated first with generate: true), its queries taken from its
+queries/ directory only, and rebuilt when its grammar.js or src/ changes.
 
 An argument containing a slash is a DIRECTORY: a grammar checkout with a tree-sitter.json, built
 as it is on disk with the queries in its queries/ directory.
@@ -54,6 +58,7 @@ command=
 
 snapshot_dir=
 local_dir=
+local_grammars=
 lib_dir=$HOME/.local/lib
 query_dir=${XDG_DATA_HOME:-$HOME/.local/share}/tree-sitter/queries
 cache_dir=${XDG_CACHE_HOME:-$HOME/.cache}/treesitter
@@ -110,10 +115,11 @@ yq --version 2>&1 | grep -q mikefarah || die "yq must be mikefarah/yq v4 (https:
 registry_dir=$(cd "$(dirname "$registry")" && pwd)
 snapshot_dir=$(dirname "$registry_dir")/queries
 local_dir=$registry_dir/local-queries
+local_grammars=$registry_dir/local-grammars
 
 # Registry -------------------------------------------------------------------------------------
 
-declare -A url revision location generate queries requires
+declare -A url revision location generate queries requires in_shard
 cli=$(yq -r '.cli // ""' "$registry")
 abi=$(yq -r '.abi // ""' "$registry")
 shared_url=$(yq -r '.queries.url // ""' "$registry")
@@ -124,7 +130,7 @@ tags_revision=$(yq -r '.tags.revision // ""' "$registry")
 tags_path=$(yq -r '.tags.path // ""' "$registry")
 
 all=()
-while IFS='|' read -r name u r l g q d; do
+while IFS='|' read -r name u r l g q d o; do
   all+=("$name")
   url[$name]=$u
   revision[$name]=$r
@@ -132,10 +138,16 @@ while IFS='|' read -r name u r l g q d; do
   generate[$name]=$g
   queries[$name]=$q
   requires[$name]=$d
+  in_shard[$name]=$o
   [[ -z $u || -n $r ]] || die "$name has a url but no revision"
+  if [[ $o == true ]]; then
+    [[ -z $u ]] || die "$name is local and has a url"
+    [[ -d $local_grammars/$name ]] || die "$name is local but $local_grammars/$name does not exist"
+  fi
 done < <(yq -r '.grammars | to_entries[] | [
   .key, .value.url // "", .value.revision // "", .value.location // "",
-  (.value.generate // false), .value.queries // "", ((.value.requires // []) | join(","))
+  (.value.generate // false), .value.queries // "", ((.value.requires // []) | join(",")),
+  (.value.local // false)
 ] | join("|")' "$registry")
 
 # Names to work on: the given ones (with what they require, when installing) and the grammars
@@ -193,9 +205,21 @@ digest() {
   fi
 }
 
+# Prints the revision of entry *name*: the registry's, a digest of grammar.js and src/ for a local
+# grammar, or - for queries only.
+grammar_revision() {
+  local name=$1
+  if [[ ${in_shard[$name]} == true ]]; then
+    (cd "$local_grammars/$name" && find grammar.js src -type f -print0 2>/dev/null | sort -z | xargs -0 sha1sum) |
+      sha1sum | cut -c1-12
+  else
+    printf '%s\n' "${revision[$name]:--}"
+  fi
+}
+
 # State: one file per grammar holding "<grammar revision> <digest of the installed queries>".
 wanted_state() {
-  printf '%s %s\n' "${revision[$1]:--}" "$(digest "$snapshot_dir/$1")"
+  printf '%s %s\n' "$(grammar_revision "$1")" "$(digest "$snapshot_dir/$1")"
 }
 
 installed_state() {
@@ -207,7 +231,7 @@ current() {
   local name=$1
   [[ ! -v grammar_dir[$name] ]] || return 1
   [[ $(installed_state "$name") == "$(wanted_state "$name")" ]] || return 1
-  [[ -z ${url[$name]} || -f $lib_dir/libtree-sitter-$name.so ]]
+  [[ -z ${url[$name]} && ${in_shard[$name]} != true || -f $lib_dir/libtree-sitter-$name.so ]]
 }
 
 # list -----------------------------------------------------------------------------------------
@@ -224,7 +248,12 @@ if [[ $command == list ]]; then
     else
       status=outdated
     fi
-    printf '%-24s %-12.12s %-12.12s %s\n' "$name" "${revision[$name]:-queries}" "$installed" "$status"
+    if [[ ${in_shard[$name]} == true ]]; then
+      registered=local:$(grammar_revision "$name")
+    else
+      registered=${revision[$name]:-queries}
+    fi
+    printf '%-24s %-12.12s %-12.12s %s\n' "$name" "$registered" "$installed" "$status"
   done
   exit 0
 fi
@@ -326,15 +355,23 @@ build() {
     return
   fi
 
-  if [[ -n ${url[$name]} ]]; then
+  if [[ ${in_shard[$name]} == true ]]; then
+    # Copied, so generating leaves the shard unchanged.
+    mkdir -p "$source"
+    cp -r "$local_grammars/$name/." "$source"
+    directory=$source
+  elif [[ -n ${url[$name]} ]]; then
     extract "${url[$name]}" "${revision[$name]}" "$source"
     directory=$source/${location[$name]}
     [[ -d $directory ]] || die "$name: location ${location[$name]} not found"
+  fi
 
+  if [[ -n ${directory:-} ]]; then
     if [[ ${generate[$name]} == true ]]; then
       [[ -n $cli && -n $abi ]] || die "$name: registry needs cli and abi to generate parsers"
       local grammar=()
-      [[ -f $directory/src/grammar.json ]] && grammar=(src/grammar.json)
+      # A local grammar's grammar.js is the source; elsewhere grammar.json is when committed.
+      [[ ${in_shard[$name]} == true || ! -f $directory/src/grammar.json ]] || grammar=(src/grammar.json)
       (cd "$directory" && install_requires && npx --yes "tree-sitter-cli@$cli" generate --abi "$abi" "${grammar[@]}")
     fi
     compile "$name" "$directory"
@@ -351,9 +388,17 @@ fetch() {
 }
 
 # Writes the upstream queries of entry *name* into $work/queries/<name>: the entry's own query
-# directory when it names one, and the grammar's tags.scm when the shared queries have none.
+# directory when it names one, and the grammar's tags.scm when the shared queries have none. A local
+# grammar's queries replace the shared ones, which target other node types.
 gather() {
   local name=$1 out=$work/queries/$1 git_dir path pin
+  if [[ ${in_shard[$name]} == true ]]; then
+    rm -rf "$out"
+    mkdir -p "$out"
+    [[ ! -d $local_grammars/$name/queries ]] ||
+      find "$local_grammars/$name/queries" -maxdepth 1 -name '*.scm' -exec cp {} "$out" \;
+    return 0
+  fi
   [[ -n ${url[$name]} ]] || return 0
   git_dir=$(cache "${url[$name]}" "${revision[$name]}")
   pin=refs/pins/${revision[$name]}
@@ -387,6 +432,7 @@ shared_tags() {
     language=${language//[-.]/_}
     [[ -d $work/queries/$language && ! -f $work/queries/$language/tags.scm ]] || continue
     [[ " ${excluded[*]} " != *" $language "* ]] || continue
+    [[ ${in_shard[$language]:-} != true ]] || continue
     cp "$file" "$work/queries/$language/tags.scm"
     added+=("$language")
   done

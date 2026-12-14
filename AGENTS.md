@@ -76,8 +76,21 @@ tools/grammars.sh -r other.yml list   # another registry
   (`tree-sitter-*` packages a `grammar.js` requires are installed first,
   without install scripts). Grammars compile without ccache.
 - Entry keys: `url`, `revision` (commit or tag), `location` (dir holding
-  `src/`), `generate`, `queries` (dir in the grammar repo), `requires`.
-  An entry without `url` installs queries only.
+  `src/`), `generate`, `queries` (dir in the grammar repo), `requires`,
+  `local`. An entry without `url` installs queries only.
+- `local: true` (no `url`): the grammar lives in the shard at
+  `tools/local-grammars/<name>/` (`grammar.js`, committed generated `src/`,
+  `queries/`, `test/corpus/`). `install` builds a copy (regenerated first
+  with `generate: true`); its revision (`list`: `local:<digest>`) is a digest
+  of `grammar.js` and `src/`, so edits make it `outdated`. `sync` takes its
+  queries only from its `queries/` (then `tools/local-queries/<name>/`), never
+  the shared nvim-treesitter or Helix ones. `gitignore` is local: sections
+  (lines up to a blank line), path `segment`s, `globstar` vs
+  `invalid_globstar`, `escape` vs `redundant_escape`, `trailing_space`;
+  its queries add folds, section tags and `diagnostics.scm`.
+- `diagnostics.scm` (gitignore, gitattributes) captures
+  `@diagnostic.error|warning|information|hint` (bare `@diagnostic`: warning)
+  with `(#set! message "...")`; treesitter-lsp publishes them.
 - `queries/<name>/` (in the shard) is what `install` copies; without it the
   installed queries are kept. `sync` regenerates `queries/` from the shared
   `queries` source (nvim-treesitter, `<queries.path>/<name>`), the entry's
@@ -85,7 +98,7 @@ tools/grammars.sh -r other.yml list   # another registry
   then `tools/local-queries/<name>/` file by file, then the shared `tags`
   source (Helix, `<tags.path>/<name>/tags.scm`, dashes and dots as
   underscores) where still no `tags.scm` exists, except `tags.exclude` and
-  files inheriting from a language without tags. Edit queries in
+  files inheriting from a language without tags or local grammars. Edit queries in
   `tools/local-queries/`, not in `queries/`: `sync` overwrites `queries/`.
 - Downloaded repos stay in `${XDG_CACHE_HOME:-~/.cache}/treesitter/git` with
   registry revisions pinned (`refs/pins/<rev>`), so rebuilds work offline.
@@ -194,7 +207,7 @@ tools/grammars.sh -r other.yml list   # another registry
 - `Highlighter#highlight` returns all events at once; `Text` events carry
   byte ranges of the source. `HighlightConfiguration#configure` must run
   before highlighting, else nothing is highlighted.
-- `treesitter/ide`: `Locals` and `Indents` hold nodes of one tree; rebuild them after each parse. `Indents#indent` is a display width (tabs to *tabstop*), `nil` to keep the line. `Indents` needs the convention of its query (nvim-treesitter or Helix); `FileType` extensions have no dot; `FileType.detect` gives a `.scm` file below a `queries` directory `query`, other `.scm` files `scheme`. `FileType.detect` matches trailing paths (also `register(paths:)`) by whole parts after file names: `.git/config` and `~/.config/git/config` are `git_config`, `.git/info/exclude` and `~/.config/git/ignore` `gitignore`. `Indents.new(query, root, source, lines)` reads lines without copying them (each may keep `"\n"`): keep them unchanged while the `Indents` is used. Override `Indents#display_column(row, byte)` to measure wide characters for Helix `@align` anchors. `Locals#references` joins definitions of one name in one scope (a redefinition finds all occurrences).
+- `treesitter/ide`: `Locals` and `Indents` hold nodes of one tree; rebuild them after each parse. `Indents#indent` is a display width (tabs to *tabstop*), `nil` to keep the line. `Indents` needs the convention of its query (nvim-treesitter or Helix); `FileType` extensions have no dot; `FileType.detect` gives a `.scm` file below a `queries` directory `query`, other `.scm` files `scheme`. `FileType.detect` matches trailing paths (also `register(paths:)`) by whole parts after file names: `.git/config` and `~/.config/git/config` are `git_config`, `.git/info/exclude`, `.git/info/sparse-checkout` and `~/.config/git/ignore` `gitignore`. `Indents.new(query, root, source, lines)` reads lines without copying them (each may keep `"\n"`): keep them unchanged while the `Indents` is used. Override `Indents#display_column(row, byte)` to measure wide characters for Helix `@align` anchors. `Locals#references` joins definitions of one name in one scope (a redefinition finds all occurrences).
 - `Assertion.parse` treats nodes whose type contains `comment` as comments.
   `Tree#copy` is cheap and independent.
 

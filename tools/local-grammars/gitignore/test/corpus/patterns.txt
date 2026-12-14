@@ -1,0 +1,164 @@
+================================================================================
+Negation and anchors
+================================================================================
+
+!/build/keep
+a/b
+!!x
+
+--------------------------------------------------------------------------------
+
+(document
+  (section
+    (pattern
+      negation: (negation)
+      anchor: (anchor)
+      (segment
+        (literal))
+      (separator)
+      (segment
+        (literal)))
+    (pattern
+      (segment
+        (literal))
+      (separator)
+      (segment
+        (literal)))
+    (pattern
+      negation: (negation)
+      (segment
+        (literal)))))
+
+================================================================================
+Globstars
+================================================================================
+
+**/tmp
+docs/**/*.md
+foo/**
+***
+foo**bar
+
+--------------------------------------------------------------------------------
+
+(document
+  (section
+    (pattern
+      (segment
+        (globstar))
+      (separator)
+      (segment
+        (literal)))
+    (pattern
+      (segment
+        (literal))
+      (separator)
+      (segment
+        (globstar))
+      (separator)
+      (segment
+        (wildcard)
+        (literal)))
+    (pattern
+      (segment
+        (literal))
+      (separator)
+      (segment
+        (globstar)))
+    (pattern
+      (segment
+        (globstar)))
+    (pattern
+      (segment
+        (literal)
+        (invalid_globstar)
+        (literal)))))
+
+================================================================================
+Escapes
+================================================================================
+
+\#file
+\!file
+a\*b\?
+\x
+#a#b
+
+--------------------------------------------------------------------------------
+
+(document
+  (section
+    (pattern
+      (segment
+        (escape)
+        (literal)))
+    (pattern
+      (segment
+        (escape)
+        (literal)))
+    (pattern
+      (segment
+        (literal)
+        (escape)
+        (literal)
+        (escape)))
+    (pattern
+      (segment
+        (redundant_escape)))
+    (comment)))
+
+================================================================================
+Brackets
+================================================================================
+
+[a-z]?
+[!0-9]
+[^a]
+[]a]
+[-a-]
+[[:alpha:]_]
+[\]]
+
+--------------------------------------------------------------------------------
+
+(document
+  (section
+    (pattern
+      (segment
+        (bracket
+          (range
+            start: (bracket_char)
+            end: (bracket_char)))
+        (any_char)))
+    (pattern
+      (segment
+        (bracket
+          negation: (negation)
+          (range
+            start: (bracket_char)
+            end: (bracket_char)))))
+    (pattern
+      (segment
+        (bracket
+          negation: (negation)
+          (bracket_char))))
+    (pattern
+      (segment
+        (bracket
+          (bracket_char)
+          (bracket_char))))
+    (pattern
+      (segment
+        (bracket
+          (bracket_char)
+          (bracket_char)
+          (bracket_char))))
+    (pattern
+      (segment
+        (bracket
+          (character_class)
+          (bracket_char))))
+    (pattern
+      (segment
+        (bracket
+          (escape))))))

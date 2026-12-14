@@ -25,6 +25,7 @@ describe TreeSitter::FileType do
     TreeSitter::FileType.detect("repo/.git/config").should eq("git_config")
     TreeSitter::FileType.detect("/home/u/.config/git/config").should eq("git_config")
     TreeSitter::FileType.detect("repo/.git/info/exclude").should eq("gitignore")
+    TreeSitter::FileType.detect("repo/.git/info/sparse-checkout").should eq("gitignore")
     TreeSitter::FileType.detect("/home/u/.config/git/ignore").should eq("gitignore")
     TreeSitter::FileType.detect("repo/.gitattributes").should eq("gitattributes")
     TreeSitter::FileType.detect("app/config").should be_nil

@@ -1,36 +1,37 @@
 (comment) @comment @spell
 
-(pattern_char) @string.special.path
+(literal) @string.special.path
 
 [
-  (directory_separator)
-  (directory_separator_escaped)
-] @punctuation.delimiter
-
-[
-  (wildcard_char_single)
-  (wildcard_chars)
-  (wildcard_chars_allow_slash)
+  (wildcard)
+  (any_char)
+  (globstar)
+  (invalid_globstar)
 ] @character.special
 
+(negation) @keyword.operator
+
 [
-  (pattern_char_escaped)
-  (bracket_char_escaped)
+  (anchor)
+  (directory_marker)
+] @punctuation.special
+
+(separator) @punctuation.delimiter
+
+[
+  (escape)
+  (redundant_escape)
 ] @string.escape
 
-(negation) @punctuation.special
-
-(bracket_negation) @operator
-
-; bracket expressions
-[
-  "["
-  "]"
-] @punctuation.bracket
+(bracket
+  [
+    "["
+    "]"
+  ] @punctuation.bracket)
 
 (bracket_char) @constant
 
-(bracket_range
+(range
   "-" @operator)
 
-(bracket_char_class) @constant.builtin
+(character_class) @constant.builtin

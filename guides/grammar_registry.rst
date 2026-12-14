@@ -45,7 +45,8 @@ when the other sources have none, the hand-kept files in
 ``tools/local-queries/<name>/``, which replace or add single files, and
 finally the shared tags source (Helix) for languages that still have no
 ``tags.scm``. A shared ``tags.scm`` is skipped when the language is in
-``tags.exclude`` or when it inherits from a language without one. ``queries/``
+``tags.exclude``, when it inherits from a language without one or when the
+entry is a local grammar. ``queries/``
 is only replaced when every entry was gathered. Run it after changing a
 revision in the registry, and commit the result.
 
@@ -93,11 +94,29 @@ The registry format:
        url: https://github.com/euclidianAce/tree-sitter-teal
        revision: ac6b42ffb23d5d52b582c02508dd3524ac0ba3df
        generate: true                  # src/parser.c is not committed; generate it first
+     gitignore:
+       local: true                     # kept in tools/local-grammars/gitignore/
      ecma: {}                          # queries only: other entries inherit from them
 
 The entry name is the grammar's name: the library defines
 ``tree_sitter_<name>``. Each library is built from ``src/parser.c`` and
 ``src/scanner.c`` or ``src/scanner.cc``. ``install`` copies
 ``queries/<name>/`` when it exists and otherwise keeps whatever queries are
-installed. Queries from nvim-treesitter contain nvim-specific predicates
+installed.
+
+An entry with ``local: true`` has no ``url``: its grammar is kept in the
+shard, in ``tools/local-grammars/<name>/`` beside the registry, with
+``grammar.js``, the generated ``src/`` (committed, so installing needs only a
+C compiler), ``queries/`` and ``test/corpus/``. ``install`` builds a copy of
+that directory (regenerated from ``grammar.js`` first with
+``generate: true``); its revision in the state file and in ``list`` (shown as
+``local:<digest>``) is a digest of ``grammar.js`` and ``src/``, so editing
+them makes the grammar outdated. ``sync`` takes a local grammar's queries
+only from its ``queries/`` directory (then ``tools/local-queries/<name>/``),
+not from the shared sources, whose queries target other node types. After
+editing ``grammar.js``, regenerate and test it in its directory with
+``npx tree-sitter-cli@<cli> generate --abi <abi>`` and ``... test``, then run
+``sync`` and ``install``.
+
+Queries from nvim-treesitter contain nvim-specific predicates
 (``#lua-match?``, ``#set!``) and ``; inherits:`` lines.

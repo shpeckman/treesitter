@@ -1,3 +1,16 @@
+; A pattern is one path token; its wildcards, escapes and ranges are highlighted on top.
+[
+  (pattern)
+  (quoted_pattern)
+] @string.special.path
+
+; A leading `/` anchors the pattern to the directory of the file.
+(pattern
+  absolute: (dir_sep) @punctuation.special)
+
+(quoted_pattern
+  absolute: (dir_sep) @punctuation.special)
+
 (dir_sep) @punctuation.delimiter
 
 (quoted_pattern
@@ -46,10 +59,4 @@
 (macro_def
   macro_name: (_) @property)
 
-; we do not lint syntax errors
-; [
-;   (pattern_negation)
-;   (redundant_escape)
-;   (trailing_slash)
-; ] @error
 (comment) @comment @spell

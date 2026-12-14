@@ -117,7 +117,7 @@ module TreeSitter
     private PATHS = {
       "gitattributes" => %w(.git/info/attributes git/attributes),
       "git_config"    => %w(.git/config git/config),
-      "gitignore"     => %w(.git/info/exclude git/ignore),
+      "gitignore"     => %w(.git/info/exclude .git/info/sparse-checkout git/ignore),
     }
 
     # Grammar → directory name and the extensions of the files below it that take the grammar before `EXTENSIONS`:
